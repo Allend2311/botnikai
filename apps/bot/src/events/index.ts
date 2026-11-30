@@ -104,7 +104,11 @@ async function prismaGuildRemove(guildId: string): Promise<void> {
   const { prisma } = await import("../lib/db");
   await prisma.case.deleteMany({ where: { guildId } }).catch(() => undefined);
   await prisma.warning.deleteMany({ where: { guildId } }).catch(() => undefined);
+  await prisma.modNote.deleteMany({ where: { guildId } }).catch(() => undefined);
   await prisma.logEntry.deleteMany({ where: { guildId } }).catch(() => undefined);
+  await prisma.reminder.deleteMany({ where: { guildId } }).catch(() => undefined);
+  await prisma.afkStatus.deleteMany({ where: { guildId } }).catch(() => undefined);
+  await prisma.tag.deleteMany({ where: { guildId } }).catch(() => undefined);
   await prisma.commandStat.deleteMany({ where: { guildId } }).catch(() => undefined);
   await prisma.ticketTranscript.deleteMany({ where: { guildId } }).catch(() => undefined);
   await prisma.ticket.deleteMany({ where: { guildId } }).catch(() => undefined);

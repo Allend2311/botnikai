@@ -3,6 +3,7 @@ import { logger } from "../lib/logger";
 import { registerGuildCommands } from "../lib/registerCommands";
 import { ensureGuild } from "../lib/settings";
 import { startBotHeartbeat } from "../services/botStatus";
+import { startReminderWorker } from "../services/reminders";
 import { startScheduledMessageWorker } from "../services/templateMessages";
 
 export async function onReady(client: Client): Promise<void> {
@@ -10,6 +11,7 @@ export async function onReady(client: Client): Promise<void> {
 
   startBotHeartbeat(client);
   startScheduledMessageWorker(client);
+  startReminderWorker(client);
   client.user?.setActivity("with /help", { type: ActivityType.Watching });
   client.user?.setStatus("online");
 

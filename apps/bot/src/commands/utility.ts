@@ -13,6 +13,7 @@ import { roleRequestCommands } from "./roleRequests";
 import { announcementCommands } from "./announcement";
 import { broadcastCommands } from "./broadcast";
 import { configCommands } from "./config";
+import { communityCommands } from "./community";
 
 const POLL_EMOJIS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"];
 
@@ -37,6 +38,7 @@ export const helpCommand: Command = {
       { name: "Role requests", commands: roleRequestCommands },
       { name: "Announcements", commands: announcementCommands },
       { name: "Configuration", commands: configCommands },
+      { name: "Community", commands: communityCommands },
       { name: "Utility", commands: utilityCommands },
     ];
 

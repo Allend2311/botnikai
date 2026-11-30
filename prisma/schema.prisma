@@ -233,6 +233,57 @@ model LogEntry {
   @@index([guildId, createdAt])
 }
 
+model ModNote {
+  id          String   @id @default(cuid())
+  guildId     String
+  userId      String
+  moderatorId String
+  content     String   @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([guildId, userId, createdAt])
+}
+
+model Reminder {
+  id        String    @id @default(cuid())
+  guildId   String
+  channelId String
+  userId    String
+  message   String    @db.Text
+  dueAt     DateTime
+  status    String    @default("PENDING") // PENDING | SENDING | SENT | FAILED | CANCELLED
+  error     String?   @db.Text
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([status, dueAt])
+  @@index([guildId, userId, status])
+}
+
+model AfkStatus {
+  guildId   String
+  userId    String
+  message   String   @default("Away right now")
+  createdAt DateTime @default(now())
+
+  @@id([guildId, userId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  guildId   String
+  name      String
+  content   String   @db.Text
+  createdBy String
+  updatedBy String
+  useCount  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([guildId, name])
+  @@index([guildId, updatedAt])
+}
+
 model CommandStat {
   id      String @id @default(cuid())
   guildId String

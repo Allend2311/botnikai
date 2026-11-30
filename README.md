@@ -304,7 +304,7 @@ samples accumulate.
 ## Slash commands
 
 **Moderation** — `/ban` `/unban` `/kick` `/softban` `/mute` `/unmute` `/warn` `/warnings` `/removewarn`
-`/purge` `/lock` `/unlock` `/slowmode` `/modlogs` `/userinfo`
+`/purge` `/lock` `/unlock` `/slowmode` `/modlogs` `/userinfo` `/note` `/modstats`
 
 **Configuration** — `/settings` `/logs` `/automod`
 
@@ -314,7 +314,7 @@ samples accumulate.
 **Role requests & announcements** — `/rolerequest submit`
 `/announcement send`
 
-**Utility** — `/help` `/ping` `/stats` `/invite`
+**Community & utility** — `/remind` `/afk` `/tag` `/help` `/ping` `/stats` `/invite`
 
 Slash commands are available in every server where the bot is installed. Only
 members with the Discord **Administrator** permission in that server can use

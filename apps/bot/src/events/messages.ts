@@ -11,6 +11,7 @@ import { prisma } from "../lib/db";
 import { checkMessage } from "../services/automod";
 import { addWarning, recordCase } from "../services/moderation";
 import { getCachedConfig } from "../lib/settings";
+import { handleAfkActivity } from "../services/afk";
 import { updateStickyMessage } from "../services/templateMessages";
 
 async function handleViolation(message: Message, violation: NonNullable<Awaited<ReturnType<typeof checkMessage>>>): Promise<void> {
@@ -109,6 +110,12 @@ export async function onMessageCreate(message: Message): Promise<void> {
     await updateStickyMessage(message);
   } catch (error) {
     logger.error("templates", `Could not update a sticky message: ${(error as Error).message}`, error);
+  }
+
+  try {
+    await handleAfkActivity(message);
+  } catch (error) {
+    logger.error("afk", `Could not handle AFK activity: ${(error as Error).message}`, error);
   }
 }
 

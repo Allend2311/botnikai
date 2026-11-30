@@ -1,7 +1,7 @@
 import { PermissionFlagsBits, SlashCommandBuilder, type Role, type TextChannel } from "discord.js";
-import { CASE_COLORS, CASE_LABELS } from "@guardbot/shared";
+import { CASE_COLORS, CASE_LABELS, type CaseType } from "@guardbot/shared";
 import { prisma } from "../lib/db";
-import { errorEmbed, successEmbed, warnEmbed } from "../lib/embeds";
+import { errorEmbed, infoEmbed, successEmbed, warnEmbed } from "../lib/embeds";
 import { addWarning, formatMs, recordCase, tryDirectMessage } from "../services/moderation";
 import type { Command } from "../types";
 
@@ -928,6 +928,151 @@ export const nukeCommand: Command = {
   },
 };
 
+export const noteCommand: Command = {
+  data: new SlashCommandBuilder()
+    .setName("note")
+    .setDescription("Add or view private staff notes")
+    .addSubcommand((sub) =>
+      sub
+        .setName("add")
+        .setDescription("Add a private note to a member")
+        .addUserOption((option) => option.setName("user").setDescription("The member").setRequired(true))
+        .addStringOption((option) =>
+          option.setName("note").setDescription("The note for other staff").setRequired(true).setMaxLength(1000),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("list")
+        .setDescription("List private notes for a member")
+        .addUserOption((option) => option.setName("user").setDescription("The member").setRequired(true)),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("remove")
+        .setDescription("Remove a private note")
+        .addStringOption((option) =>
+          option.setName("id").setDescription("Note id from /note list").setRequired(true).setMinLength(4).setMaxLength(30),
+        ),
+    )
+    .setDMPermission(false),
+  guildOnly: true,
+  async execute({ interaction, guild }) {
+    if (!guild) return;
+    const subcommand = interaction.options.getSubcommand();
+
+    if (subcommand === "add") {
+      const user = interaction.options.getUser("user", true);
+      const content = interaction.options.getString("note", true);
+      const note = await prisma.modNote.create({
+        data: { guildId: guild.id, userId: user.id, moderatorId: interaction.user.id, content },
+      });
+      await interaction.reply({
+        embeds: [successEmbed("Note added", `Saved for <@${user.id}>. ID: \`${note.id.slice(0, 8)}\``)],
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (subcommand === "list") {
+      const user = interaction.options.getUser("user", true);
+      const notes = await prisma.modNote.findMany({
+        where: { guildId: guild.id, userId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      });
+      if (notes.length === 0) {
+        await interaction.reply({ embeds: [infoEmbed("No notes", `<@${user.id}> has no staff notes.`)], ephemeral: true });
+        return;
+      }
+
+      const lines = notes.map(
+        (note) =>
+          `\`${note.id.slice(0, 8)}\` — <@${note.moderatorId}> — <t:${Math.floor(note.createdAt.getTime() / 1000)}:R>\n${note.content.slice(0, 300)}`,
+      );
+      await interaction.reply({ embeds: [infoEmbed(`Notes for ${user.tag}`, lines.join("\n\n"))], ephemeral: true });
+      return;
+    }
+
+    const id = interaction.options.getString("id", true).trim();
+    if (id.length < 4) {
+      await interaction.reply({ embeds: [errorEmbed("Invalid note id.")], ephemeral: true });
+      return;
+    }
+
+    const removed = await prisma.modNote.deleteMany({
+      where: { id: { startsWith: id }, guildId: guild.id },
+    });
+    await interaction.reply({
+      embeds: [
+        removed.count > 0
+          ? successEmbed("Note removed", `${removed.count} note(s) were deleted.`)
+          : errorEmbed("Note not found", "Use `/note list` to find the note id."),
+      ],
+      ephemeral: true,
+    });
+  },
+};
+
+export const modStatsCommand: Command = {
+  data: new SlashCommandBuilder()
+    .setName("modstats")
+    .setDescription("Show moderation activity for this server")
+    .addIntegerOption((option) =>
+      option.setName("days").setDescription("How many days to include (default 30)").setMinValue(1).setMaxValue(90),
+    )
+    .addUserOption((option) => option.setName("user").setDescription("Limit stats to one member"))
+    .setDMPermission(false),
+  guildOnly: true,
+  async execute({ interaction, guild }) {
+    if (!guild) return;
+    const days = interaction.options.getInteger("days") ?? 30;
+    const user = interaction.options.getUser("user");
+    const since = new Date(Date.now() - days * 86_400_000);
+    const timeFilter = { createdAt: { gte: since } };
+
+    const [cases, warnings, notes, tickets, commands] = await Promise.all([
+      prisma.case.findMany({
+        where: { guildId: guild.id, ...timeFilter, ...(user ? { targetId: user.id } : {}) },
+        select: { type: true },
+      }),
+      prisma.warning.count({
+        where: { guildId: guild.id, ...timeFilter, ...(user ? { userId: user.id } : {}) },
+      }),
+      prisma.modNote.count({
+        where: { guildId: guild.id, ...timeFilter, ...(user ? { userId: user.id } : {}) },
+      }),
+      prisma.ticket.count({
+        where: { guildId: guild.id, ...timeFilter, ...(user ? { userId: user.id } : {}) },
+      }),
+      prisma.commandStat.aggregate({ where: { guildId: guild.id }, _sum: { count: true } }),
+    ]);
+
+    const counts = new Map<string, number>();
+    for (const record of cases) counts.set(record.type, (counts.get(record.type) ?? 0) + 1);
+    const breakdown = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([type, count]) => `${CASE_LABELS[type as CaseType] ?? type}: ${count}`)
+      .join("\n");
+
+    const scope = user ? ` for <@${user.id}>` : "";
+    const embed = infoEmbed(
+      `Moderation statistics${scope}`,
+      `Last ${days} day(s), starting <t:${Math.floor(since.getTime() / 1000)}:D>`,
+    ).addFields(
+      { name: "Cases", value: String(cases.length), inline: true },
+      { name: "Warnings", value: String(warnings), inline: true },
+      { name: "Staff notes", value: String(notes), inline: true },
+      { name: "Tickets opened", value: String(tickets), inline: true },
+      { name: "Commands used", value: String(commands._sum.count ?? 0), inline: true },
+      { name: "Case breakdown", value: breakdown || "None", inline: false },
+    );
+
+    await interaction.reply({ embeds: [embed], ephemeral: true });
+  },
+};
+
 export const moderationCommands: Command[] = [
   banCommand,
   unbanCommand,
@@ -948,4 +1093,6 @@ export const moderationCommands: Command[] = [
   roleCommand,
   nicknameCommand,
   nukeCommand,
+  noteCommand,
+  modStatsCommand,
 ];

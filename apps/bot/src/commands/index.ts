@@ -9,6 +9,7 @@ import { roleRequestCommands } from "./roleRequests";
 import { announcementCommands } from "./announcement";
 import { broadcastCommands } from "./broadcast";
 import { configCommands } from "./config";
+import { communityCommands } from "./community";
 
 export const commands: Command[] = [
   ...moderationCommands,
@@ -19,6 +20,7 @@ export const commands: Command[] = [
   ...roleRequestCommands,
   ...announcementCommands,
   ...configCommands,
+  ...communityCommands,
   ...broadcastCommands,
   ...utilityCommands,
 ];
