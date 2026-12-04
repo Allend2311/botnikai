@@ -362,6 +362,7 @@ model BotStatus {
   id              String   @id
   online          Boolean  @default(false)
   lastHeartbeatAt DateTime?
+  connectedAt     DateTime?
   updatedAt       DateTime @updatedAt
 }
 

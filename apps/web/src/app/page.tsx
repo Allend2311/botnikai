@@ -3,6 +3,7 @@ import { APP_TAGLINE } from "@guardbot/shared";
 import { WEBSITE_DESCRIPTION, WEBSITE_NAME } from "@/lib/brand";
 import { getOAuthRedirectUri, inviteUrl } from "@/lib/discord";
 import { getSessionUser } from "@/lib/session";
+import { isBotOnline } from "@/lib/bot-status";
 import { prisma } from "@/lib/prisma";
 import { SiteHeader } from "@/components/site-header";
 import { HeroConsole } from "@/components/hero-console";
@@ -232,6 +233,18 @@ function SectionHeading({
   );
 }
 
+function formatUptime(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
 export default async function HomePage({
   searchParams,
 }: {
@@ -247,18 +260,22 @@ export default async function HomePage({
         : reason === "session"
           ? "Your Discord account is fine, but the website could not save the session. Check the database configuration (DATABASE_URL) and its migrations."
           : "Check that the OAuth2 redirect URL in the Discord Developer Portal exactly matches the URL below, then try again.";
-  const [user, guildCount, caseCount, ticketCount] = await Promise.all([
+  const [user, guildCount, caseCount, ticketCount, botStatus] = await Promise.all([
     getSessionUser(),
     prisma.guild.count().catch(() => 0),
     prisma.case.count().catch(() => 0),
     prisma.ticket.count().catch(() => 0),
+    prisma.botStatus.findUnique({ where: { id: "primary" } }).catch(() => null),
   ]);
+
+  const botOnline = isBotOnline(botStatus);
+  const uptime = botOnline && botStatus?.connectedAt ? formatUptime(Date.now() - botStatus.connectedAt.getTime()) : null;
 
   const stats = [
     { label: "Servers protected", value: guildCount.toLocaleString("en-US"), hint: "live instances" },
     { label: "Moderation cases", value: caseCount.toLocaleString("en-US"), hint: "actions logged" },
     { label: "Tickets handled", value: ticketCount.toLocaleString("en-US"), hint: "conversations" },
-    { label: "Uptime", value: "99.9%", hint: "last 30 days" },
+    { label: "Uptime", value: uptime ?? "Offline", hint: uptime ? "current session" : "bot not connected" },
   ];
 
   return (

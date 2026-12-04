@@ -2,7 +2,8 @@ import { ChannelType, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, ty
 import { APP_NAME } from "@guardbot/shared";
 import { prisma } from "../lib/db";
 import { errorEmbed, infoEmbed, INVITE_PERMISSIONS, successEmbed } from "../lib/embeds";
-import { isBotOwner } from "../lib/owners";
+import { isBotOwner, resolveCreatorId } from "../lib/owners";
+import { config } from "../config";
 import type { Command } from "../types";
 import { moderationCommands } from "./moderation";
 import { welcomeCommands } from "./welcome";
@@ -73,6 +74,30 @@ export const inviteCommand: Command = {
 
     const url = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=${INVITE_PERMISSIONS}&scope=bot%20applications.commands`;
     await interaction.reply({ embeds: [infoEmbed("Add me to your server", url)], ephemeral: true });
+  },
+};
+
+export const websiteCommand: Command = {
+  data: new SlashCommandBuilder().setName("website").setDescription("Show the website and who created it"),
+  adminOnly: false,
+  async execute({ interaction }) {
+    const creatorId = await resolveCreatorId(interaction.client);
+    const creator = creatorId
+      ? await interaction.client.users.fetch(creatorId).catch(() => null)
+      : null;
+
+    const embed = new EmbedBuilder()
+      .setTitle("KaiBots website")
+      .setURL(config.APP_URL)
+      .setColor(0x6366f1)
+      .setDescription(
+        creator
+          ? `This website was created by **${creator.username}** — [visit it here](${config.APP_URL}).`
+          : `[Visit the KaiBots website](${config.APP_URL}).`,
+      )
+      .setFooter({ text: creator ? `Created by ${creator.username}` : "KaiBots" });
+
+    await interaction.reply({ embeds: [embed] });
   },
 };
 
@@ -521,6 +546,7 @@ export const utilityCommands: Command[] = [
   pingCommand,
   helpCommand,
   inviteCommand,
+  websiteCommand,
   statsCommand,
   userInfoCommand,
   serverInfoCommand,

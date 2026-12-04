@@ -68,6 +68,18 @@ export async function isBotOwner(client: Client, userId: string): Promise<boolea
   return owners.has(userId);
 }
 
+/**
+ * The Discord user id that should be credited as the website's creator.
+ * `BOT_OWNER_IDS` wins when it is set, otherwise the Discord application owner.
+ */
+export async function resolveCreatorId(client: Client): Promise<string | null> {
+  const configured = configuredOwnerIds();
+  if (configured.length > 0) return configured[0] ?? null;
+
+  const owners = await applicationOwnerIds(client);
+  return owners.values().next().value ?? null;
+}
+
 /** Test hooks. */
 export function resetOwnerCache(): void {
   applicationOwners = null;
