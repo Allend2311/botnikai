@@ -8,7 +8,7 @@
   NODE_ENV = "production"
   NODE_VERSION = "20"
   NEXT_TELEMETRY_DISABLED = "1"
-  APP_URL = "https://kaibots.netlify.app"
+  APP_URL = "https://botnikai.netlify.app"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
