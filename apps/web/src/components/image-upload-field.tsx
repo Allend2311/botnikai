@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { FileDropzone } from "@/components/file-dropzone";
 
 export function ImageUploadField({
   guildId,
@@ -19,6 +20,7 @@ export function ImageUploadField({
   const [uploading, setUploading] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [message, setMessage] = useState("");
+  const [selectedFileName, setSelectedFileName] = useState("");
 
   async function uploadFile(file: File | undefined): Promise<void> {
     if (!file) return;
@@ -56,19 +58,17 @@ export function ImageUploadField({
         {label}
       </label>
       <input type="hidden" name={name} value={url} />
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <input
-          type="file"
-          id={name}
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          disabled={uploading}
-          onChange={(event) => {
-            void uploadFile(event.currentTarget.files?.[0]);
-            event.currentTarget.value = "";
-          }}
-          className="block w-full min-w-0 rounded-xl border border-white/[0.09] bg-white/[0.028] text-xs text-slate-300 transition file:mr-3 file:border-0 file:border-r file:border-white/[0.08] file:bg-brand-500/10 file:px-3 file:py-3 file:text-xs file:font-medium file:text-brand-200 hover:border-white/15 disabled:opacity-60 sm:text-sm"
-        />
-      </div>
+      <FileDropzone
+        id={name}
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        disabled={uploading}
+        fileName={selectedFileName}
+        onFileChange={(file, input) => {
+          setSelectedFileName(file.name);
+          void uploadFile(file);
+          input.value = "";
+        }}
+      />
       <label htmlFor={`${name}-url`} className="block text-[11px] font-medium text-slate-400 sm:text-xs">
         Or paste a public HTTPS image URL
       </label>
@@ -105,6 +105,7 @@ export function ImageUploadField({
             type="button"
             onClick={() => {
               setUrl("");
+              setSelectedFileName("");
               setMessage("Image removed. Save the settings to apply the change.");
             }}
             className="text-xs text-rose-300 transition hover:text-rose-200"

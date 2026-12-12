@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Card, Field, Input } from "@/components/ui";
+import { FileDropzone } from "@/components/file-dropzone";
 
 interface BotProfile {
   id: string;
@@ -14,6 +15,7 @@ export function ProfileForm({ initialProfile }: { initialProfile: BotProfile }) 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
+  const [avatarFileName, setAvatarFileName] = useState("");
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,6 +51,7 @@ export function ProfileForm({ initialProfile }: { initialProfile: BotProfile }) 
       if (avatarInput instanceof HTMLInputElement) {
         avatarInput.value = "";
       }
+      setAvatarFileName("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update the bot profile.");
     } finally {
@@ -83,7 +86,14 @@ export function ProfileForm({ initialProfile }: { initialProfile: BotProfile }) 
         </Field>
 
         <Field label="Profile picture" htmlFor="avatar" description="Optional. PNG, JPEG, WebP, or GIF; maximum 8 MB. Leave empty to keep the current picture.">
-          <Input name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-200" />
+          <FileDropzone
+            id="avatar"
+            name="avatar"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            disabled={saving}
+            fileName={avatarFileName}
+            onFileChange={(file) => setAvatarFileName(file.name)}
+          />
         </Field>
 
         {(error || success) && (
