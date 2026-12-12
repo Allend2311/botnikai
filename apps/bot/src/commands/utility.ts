@@ -1,10 +1,11 @@
-import { ChannelType, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type GuildBasedChannel, type Role } from "discord.js";
+import { ActivityType, ChannelType, EmbedBuilder, GuildMember, PermissionFlagsBits, SlashCommandBuilder, type GuildBasedChannel, type Role } from "discord.js";
 import { APP_NAME } from "@guardbot/shared";
 import { prisma } from "../lib/db";
 import { errorEmbed, infoEmbed, INVITE_PERMISSIONS, successEmbed } from "../lib/embeds";
 import { isBotOwner, resolveCreatorId } from "../lib/owners";
 import { config } from "../config";
 import type { Command } from "../types";
+import { buildPlayerMessage, enqueue, getNowPlaying, getQueueInfo, pause, resolveTrack, resume, skip, stop } from "../services/music";
 import { moderationCommands } from "./moderation";
 import { welcomeCommands } from "./welcome";
 import { ticketCommands } from "./tickets";
@@ -461,6 +462,177 @@ export const sayCommand: Command = {
   },
 };
 
+export const listeningCommand: Command = {
+  data: new SlashCommandBuilder()
+    .setName("listening")
+    .setDescription("Play music in a voice channel (or control playback)")
+    .addSubcommand((sub) =>
+      sub
+        .setName("play")
+        .setDescription("Play a song by name or URL")
+        .addStringOption((option) =>
+          option
+            .setName("query")
+            .setDescription("Song name or link (YouTube, Spotify, SoundCloud, direct link)")
+            .setRequired(true),
+        ),
+    )
+    .addSubcommand((sub) => sub.setName("stop").setDescription("Stop playback and leave the call"))
+    .addSubcommand((sub) => sub.setName("skip").setDescription("Skip the current song"))
+    .addSubcommand((sub) => sub.setName("pause").setDescription("Pause the current song"))
+    .addSubcommand((sub) => sub.setName("resume").setDescription("Resume playback"))
+    .addSubcommand((sub) => sub.setName("now").setDescription("Show what's playing now"))
+    .addSubcommand((sub) => sub.setName("queue").setDescription("Show the song queue and recently played songs"))
+    .setDMPermission(false),
+  adminOnly: false,
+  guildOnly: true,
+  async execute({ interaction, guild }) {
+    if (!guild) return;
+    const sub = interaction.options.getSubcommand();
+
+    if (sub === "play") {
+      const query = interaction.options.getString("query", true);
+      const member = interaction.member instanceof GuildMember
+        ? interaction.member
+        : await guild.members.fetch(interaction.user.id).catch(() => null);
+      const voiceChannel = member && "voice" in member ? member.voice.channel : null;
+
+      if (!voiceChannel) {
+        await interaction.reply({
+          embeds: [errorEmbed("Join a voice channel first", "You need to be in a voice/call channel so I know where to play.")],
+          ephemeral: true,
+        });
+        return;
+      }
+
+      const me = guild.members.me ?? await guild.members.fetchMe().catch(() => null);
+      const perms = me ? voiceChannel.permissionsFor(me) : null;
+      if (!perms?.has(PermissionFlagsBits.Connect) || !perms?.has(PermissionFlagsBits.Speak)) {
+        await interaction.reply({
+          embeds: [errorEmbed("Missing permissions", "I need Connect and Speak permissions in that voice channel.")],
+          ephemeral: true,
+        });
+        return;
+      }
+
+      await interaction.deferReply();
+      try {
+        const track = await resolveTrack(query, interaction.user.tag);
+        const result = await enqueue(guild, voiceChannel, track);
+        const player = result.nowPlaying ? buildPlayerMessage(guild.id) : null;
+        if (player) {
+          await interaction.editReply({ embeds: player.embeds, components: player.components as any });
+        } else {
+          const embed = new EmbedBuilder()
+            .setColor(0x6366f1)
+            .setTitle("Added to queue")
+            .setDescription(`[${result.track.title}](${result.track.url})`)
+            .addFields(
+              { name: "Duration", value: result.track.duration, inline: true },
+              { name: "Source", value: result.track.source, inline: true },
+              { name: "Requested by", value: result.track.requestedBy, inline: true },
+            )
+            .setFooter({ text: `Position in queue: ${result.position}` });
+          await interaction.editReply({ embeds: [embed] });
+        }
+      } catch (error) {
+        await interaction.editReply({ embeds: [errorEmbed("Could not play that", (error as Error).message)] });
+      }
+      return;
+    }
+
+    if (sub === "stop") {
+      const ok = stop(guild.id);
+      await interaction.reply({
+        embeds: [ok ? successEmbed("Stopped", "Playback stopped and I left the call.") : infoEmbed("Nothing playing", "I'm not playing anything right now.")],
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (sub === "skip") {
+      const skipped = await skip(guild.id);
+      await interaction.reply({
+        embeds: [skipped ? successEmbed("Skipped", `Skipped **${skipped.title}**.`) : infoEmbed("Nothing playing", "There is nothing to skip.")],
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (sub === "pause") {
+      const ok = pause(guild.id);
+      await interaction.reply({
+        embeds: [ok ? successEmbed("Paused", "Playback paused.") : infoEmbed("Nothing to pause", "Nothing is playing right now.")],
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (sub === "resume") {
+      const ok = resume(guild.id);
+      await interaction.reply({
+        embeds: [ok ? successEmbed("Resumed", "Playback resumed.") : infoEmbed("Nothing to resume", "Nothing is paused right now.")],
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (sub === "queue") {
+      const { nowPlaying, queue, history } = getQueueInfo(guild.id);
+      if (!nowPlaying && queue.length === 0 && history.length === 0) {
+        await interaction.reply({ embeds: [infoEmbed("Queue is empty", "Use `/listening play` or `!play` to add a song.")], ephemeral: true });
+        return;
+      }
+
+      const embed = new EmbedBuilder().setColor(0x6366f1).setTitle("Music queue");
+
+      if (nowPlaying) {
+        embed.setDescription(`**Now playing:** [${nowPlaying.title}](${nowPlaying.url}) (${nowPlaying.duration})`);
+      }
+
+      if (queue.length > 0) {
+        const next = queue.slice(0, 10).map((t, i) => `${i + 1}. ${t.title} (${t.duration})`).join("\n");
+        embed.addFields({ name: `Up next (${queue.length})`, value: next.slice(0, 1024), inline: false });
+      } else {
+        embed.addFields({ name: "Up next", value: "No songs queued.", inline: false });
+      }
+
+      if (history.length > 0) {
+        const played = history
+          .slice(-10)
+          .reverse()
+          .map((t, i) => `${i + 1}. ${t.title} (${t.duration})`)
+          .join("\n");
+        embed.addFields({ name: `Recently played (${Math.min(history.length, 10)})`, value: played.slice(0, 1024), inline: false });
+      }
+
+      await interaction.reply({ embeds: [embed], ephemeral: true });
+      return;
+    }
+
+    // now
+    const { nowPlaying, queue } = getNowPlaying(guild.id);
+    if (!nowPlaying) {
+      await interaction.reply({ embeds: [infoEmbed("Nothing playing", "Use `/listening play` to play a song.")], ephemeral: true });
+      return;
+    }
+    const embed = new EmbedBuilder()
+      .setColor(0x6366f1)
+      .setTitle("Now playing")
+      .setDescription(`[${nowPlaying.title}](${nowPlaying.url})`)
+      .addFields(
+        { name: "Duration", value: nowPlaying.duration, inline: true },
+        { name: "Source", value: nowPlaying.source, inline: true },
+        { name: "Requested by", value: nowPlaying.requestedBy, inline: true },
+      );
+    if (queue.length > 0) {
+      const next = queue.slice(0, 5).map((t, i) => `${i + 1}. ${t.title} (${t.duration})`).join("\n");
+      embed.addFields({ name: `Up next (${queue.length})`, value: next, inline: false });
+    }
+    await interaction.reply({ embeds: [embed], ephemeral: true });
+  },
+};
+
 export const embedCommand: Command = {
   data: new SlashCommandBuilder()
     .setName("embed")
@@ -558,5 +730,6 @@ export const utilityCommands: Command[] = [
   channelInfoCommand,
   pollCommand,
   sayCommand,
+  listeningCommand,
   embedCommand,
 ];

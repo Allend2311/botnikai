@@ -19,6 +19,7 @@ import { logger } from "../lib/logger";
 import { isBotOwner } from "../lib/owners";
 import { missingPermissions } from "../lib/permissions";
 import { closeTicket, createTicket } from "../services/tickets";
+import { buildPlayerMessage, skip, stop, togglePause } from "../services/music";
 
 function replyOptions(interaction: Interaction): InteractionReplyOptions {
   return { embeds: [errorEmbed("Something went wrong.")], ephemeral: true };
@@ -48,6 +49,54 @@ export async function handleInteraction(client: Client, interaction: Interaction
       await replyInteractionError(interaction);
     }
   }
+}
+
+async function handleMusicButton(interaction: ButtonInteraction, action: string | undefined, guildId: string | undefined): Promise<void> {
+  if (!guildId || !interaction.guild || interaction.guild.id !== guildId) {
+    await interaction.reply({ content: "This player is not for this server.", ephemeral: true }).catch(() => undefined);
+    return;
+  }
+
+  if (action === "toggle") {
+    const state = togglePause(guildId);
+    if (state === "nothing") {
+      await interaction.reply({ content: "Nothing is playing.", ephemeral: true }).catch(() => undefined);
+      return;
+    }
+    const msg = buildPlayerMessage(guildId);
+    if (msg) await interaction.update(msg);
+    else await interaction.update({ content: "Nothing is playing.", embeds: [], components: [] });
+    return;
+  }
+
+  if (action === "skip") {
+    await interaction.deferReply({ ephemeral: true }).catch(() => undefined);
+    const skipped = await skip(guildId);
+    if (!skipped) {
+      await interaction.editReply({ content: "Nothing to skip." }).catch(() => undefined);
+      return;
+    }
+    const msg = buildPlayerMessage(guildId);
+    if (msg) {
+      await interaction.message.edit(msg).catch(() => undefined);
+    } else {
+      await interaction.message.edit({ content: "Queue finished.", embeds: [], components: [] }).catch(() => undefined);
+    }
+    await interaction.editReply({ content: `Skipped: ${skipped.title}` }).catch(() => undefined);
+    return;
+  }
+
+  if (action === "stop") {
+    const ok = stop(guildId);
+    if (ok) {
+      await interaction.update({ content: "Playback stopped.", embeds: [], components: [] }).catch(() => undefined);
+    } else {
+      await interaction.reply({ content: "Nothing is playing.", ephemeral: true }).catch(() => undefined);
+    }
+    return;
+  }
+
+  await interaction.reply({ content: "Unknown music action.", ephemeral: true }).catch(() => undefined);
 }
 
 async function replyInteractionError(
@@ -294,6 +343,11 @@ function setReviewStatus(embed: EmbedBuilder, status: string): void {
 
 async function handleButton(client: Client, interaction: ButtonInteraction): Promise<void> {
   const [namespace, action, id] = interaction.customId.split(":");
+
+  if (namespace === "music") {
+    await handleMusicButton(interaction, action, id);
+    return;
+  }
 
   if (namespace === "role-review") {
     await handleRoleReview(interaction, action, id);

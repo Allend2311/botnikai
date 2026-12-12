@@ -1,4 +1,6 @@
 import {
+  EmbedBuilder,
+  GuildMember,
   PermissionFlagsBits,
   type Message,
   type MessageReaction,
@@ -13,6 +15,7 @@ import { addWarning, recordCase } from "../services/moderation";
 import { getCachedConfig } from "../lib/settings";
 import { handleAfkActivity } from "../services/afk";
 import { updateStickyMessage } from "../services/templateMessages";
+import { enqueue, getQueueInfo, pause, previous, resolveTrack, resume, skip, stop } from "../services/music";
 
 async function handleViolation(message: Message, violation: NonNullable<Awaited<ReturnType<typeof checkMessage>>>): Promise<void> {
   const guild = message.guild;
@@ -94,7 +97,126 @@ async function handleViolation(message: Message, violation: NonNullable<Awaited<
   }
 }
 
+async function handleMusicPrefixCommand(message: Message): Promise<boolean> {
+  return (async () => {
+    if (!message.guild || message.author.bot) return false;
+    const content = message.content.trim();
+    if (!content.startsWith("!")) return false;
+
+    const parts = content.slice(1).trim().split(/\s+/);
+    const cmd = (parts.shift() ?? "").toLowerCase();
+    const arg = parts.join(" ").trim();
+    const supported = new Set(["play", "stop", "skip", "next", "previous", "prev", "queue", "list"]);
+    if (!supported.has(cmd)) return false;
+
+    const guild = message.guild;
+    const member =
+      message.member instanceof GuildMember
+        ? message.member
+        : await guild.members.fetch(message.author.id).catch(() => null);
+
+    const voiceChannel = member && "voice" in member ? member.voice.channel : null;
+
+    const requireVoice = async (): Promise<typeof voiceChannel> => {
+      if (!voiceChannel) {
+        await message.reply("Join a voice channel first so I know where to play.").catch(() => undefined);
+        return null;
+      }
+      const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
+      const perms = me ? voiceChannel.permissionsFor(me) : null;
+      if (!perms?.has(PermissionFlagsBits.Connect) || !perms?.has(PermissionFlagsBits.Speak)) {
+        await message.reply("I need Connect and Speak permissions in that voice channel.").catch(() => undefined);
+        return null;
+      }
+      return voiceChannel;
+    };
+
+    if (cmd === "play") {
+      if (!arg) {
+        await message.reply("Usage: `!play <song name or URL>`").catch(() => undefined);
+        return true;
+      }
+      const vc = await requireVoice();
+      if (!vc) return true;
+      try {
+        const track = await resolveTrack(arg, message.author.tag);
+        const result = await enqueue(guild, vc, track);
+        const embed = new EmbedBuilder()
+          .setColor(0x6366f1)
+          .setTitle(result.nowPlaying ? "Now playing" : "Added to queue")
+          .setDescription(`[${result.track.title}](${result.track.url})`)
+          .addFields(
+            { name: "Duration", value: result.track.duration, inline: true },
+            { name: "Source", value: result.track.source, inline: true },
+            { name: "Requested by", value: result.track.requestedBy, inline: true },
+          )
+          .setFooter({ text: result.nowPlaying ? "Music" : `Position in queue: ${result.position}` });
+        await message.reply({ embeds: [embed] }).catch(() => undefined);
+      } catch (error) {
+        await message.reply(`Could not play that: ${(error as Error).message}`).catch(() => undefined);
+      }
+      return true;
+    }
+
+    if (cmd === "stop") {
+      const ok = stop(guild.id);
+      await message.reply(ok ? "Stopped playback and left the call." : "I'm not playing anything right now.").catch(() => undefined);
+      return true;
+    }
+
+    if (cmd === "skip" || cmd === "next") {
+      const skipped = await skip(guild.id);
+      await message.reply(skipped ? `Skipped **${skipped.title}**.` : "There is nothing to skip.").catch(() => undefined);
+      return true;
+    }
+
+    if (cmd === "previous" || cmd === "prev") {
+      const prev = await previous(guild.id);
+      await message.reply(prev ? `Playing previous: **${prev.title}**.` : "No previous track to play.").catch(() => undefined);
+      return true;
+    }
+
+    if (cmd === "queue" || cmd === "list") {
+      const { nowPlaying, queue, history } = getQueueInfo(guild.id);
+      if (!nowPlaying && queue.length === 0 && history.length === 0) {
+        await message.reply("The queue is empty. Use `!play <song name or URL>` to play something.").catch(() => undefined);
+        return true;
+      }
+      const embed = new EmbedBuilder().setColor(0x6366f1).setTitle("Music queue");
+      const lines: string[] = [];
+      if (nowPlaying) lines.push(`**Now playing:** [${nowPlaying.title}](${nowPlaying.url}) (${nowPlaying.duration})`);
+      if (queue.length > 0) {
+        const nextUp = queue.slice(0, 10).map((t, i) => `${i + 1}. ${t.title} (${t.duration})`).join("\n");
+        lines.push(`**Up next (${queue.length}):**\n${nextUp}`);
+      } else {
+        lines.push("**Up next:**\nNo songs queued.");
+      }
+      if (history.length > 0) {
+        const played = history
+          .slice(-10)
+          .reverse()
+          .map((t, i) => `${i + 1}. ${t.title} (${t.duration})`)
+          .join("\n");
+        lines.push(`**Recently played (${Math.min(history.length, 10)}):**\n${played}`);
+      }
+      embed.setDescription(lines.join("\n\n").slice(0, 4096));
+      await message.reply({ embeds: [embed] }).catch(() => undefined);
+      return true;
+    }
+
+    // pause/resume not requested but useful? no, keep to requested.
+    return false;
+  })();
+}
+
 export async function onMessageCreate(message: Message): Promise<void> {
+  try {
+    const handledMusic = await handleMusicPrefixCommand(message);
+    if (handledMusic) return;
+  } catch (error) {
+    logger.error("music", `Music command failed: ${(error as Error).message}`, error);
+  }
+
   try {
     const violation = await checkMessage(message);
     if (violation) {

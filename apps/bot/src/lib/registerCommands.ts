@@ -12,7 +12,8 @@ function getCommandDefinitions() {
 
     return {
       ...data,
-      // Owner commands are hidden from regular members and must work in DMs.
+      // Admin-only commands are hidden from non-admins in the command picker.
+      // Public and owner-only commands are left visible/available as appropriate.
       default_member_permissions:
         command.ownerOnly || command.adminOnly === false
           ? null
