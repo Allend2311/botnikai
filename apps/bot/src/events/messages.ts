@@ -15,7 +15,7 @@ import { addWarning, recordCase } from "../services/moderation";
 import { getCachedConfig } from "../lib/settings";
 import { handleAfkActivity } from "../services/afk";
 import { updateStickyMessage } from "../services/templateMessages";
-import { enqueue, getQueueInfo, pause, previous, resolveTrack, resume, skip, stop } from "../services/music";
+import { enqueueTracks, getQueueInfo, pause, previous, resolveTracks, resume, skip, stop } from "../services/music";
 
 async function handleViolation(message: Message, violation: NonNullable<Awaited<ReturnType<typeof checkMessage>>>): Promise<void> {
   const guild = message.guild;
@@ -139,11 +139,11 @@ async function handleMusicPrefixCommand(message: Message): Promise<boolean> {
       const vc = await requireVoice();
       if (!vc) return true;
       try {
-        const track = await resolveTrack(arg, message.author.tag);
-        const result = await enqueue(guild, vc, track);
+        const tracks = await resolveTracks(arg, message.author.tag);
+        const result = await enqueueTracks(guild, vc, tracks);
         const embed = new EmbedBuilder()
           .setColor(0x6366f1)
-          .setTitle(result.nowPlaying ? "Now playing" : "Added to queue")
+          .setTitle(result.nowPlaying ? "Now playing" : result.added > 1 ? "Playlist added to queue" : "Added to queue")
           .setDescription(`[${result.track.title}](${result.track.url})`)
           .addFields(
             { name: "Duration", value: result.track.duration, inline: true },
@@ -151,6 +151,9 @@ async function handleMusicPrefixCommand(message: Message): Promise<boolean> {
             { name: "Requested by", value: result.track.requestedBy, inline: true },
           )
           .setFooter({ text: result.nowPlaying ? "Music" : `Position in queue: ${result.position}` });
+        if (result.added > 1) {
+          embed.addFields({ name: "Tracks added", value: String(result.added), inline: true });
+        }
         await message.reply({ embeds: [embed] }).catch(() => undefined);
       } catch (error) {
         await message.reply(`Could not play that: ${(error as Error).message}`).catch(() => undefined);

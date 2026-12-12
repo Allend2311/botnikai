@@ -5,7 +5,7 @@ import { errorEmbed, infoEmbed, BOT_INVITE_URL, successEmbed } from "../lib/embe
 import { isBotOwner, resolveCreatorId } from "../lib/owners";
 import { config } from "../config";
 import type { Command } from "../types";
-import { buildPlayerMessage, enqueue, getNowPlaying, getQueueInfo, pause, resolveTrack, resume, skip, stop } from "../services/music";
+import { buildPlayerMessage, enqueueTracks, getNowPlaying, getQueueInfo, pause, resolveTracks, resume, skip, stop } from "../services/music";
 import { moderationCommands } from "./moderation";
 import { welcomeCommands } from "./welcome";
 import { ticketCommands } from "./tickets";
@@ -459,7 +459,7 @@ export const listeningCommand: Command = {
     .addSubcommand((sub) =>
       sub
         .setName("play")
-        .setDescription("Play a song by name or URL")
+        .setDescription("Play a song or Spotify playlist by name or URL")
         .addStringOption((option) =>
           option
             .setName("query")
@@ -507,15 +507,22 @@ export const listeningCommand: Command = {
 
       await interaction.deferReply();
       try {
-        const track = await resolveTrack(query, interaction.user.tag);
-        const result = await enqueue(guild, voiceChannel, track);
+        const tracks = await resolveTracks(query, interaction.user.tag);
+        const result = await enqueueTracks(guild, voiceChannel, tracks);
         const player = result.nowPlaying ? buildPlayerMessage(guild.id) : null;
         if (player) {
+          if (result.added > 1) {
+            player.embeds[0].addFields({
+              name: "Playlist queued",
+              value: `${result.added} tracks from the Spotify playlist.`,
+              inline: false,
+            });
+          }
           await interaction.editReply({ embeds: player.embeds, components: player.components as any });
         } else {
           const embed = new EmbedBuilder()
             .setColor(0x6366f1)
-            .setTitle("Added to queue")
+            .setTitle(result.added > 1 ? "Playlist added to queue" : "Added to queue")
             .setDescription(`[${result.track.title}](${result.track.url})`)
             .addFields(
               { name: "Duration", value: result.track.duration, inline: true },
@@ -523,6 +530,9 @@ export const listeningCommand: Command = {
               { name: "Requested by", value: result.track.requestedBy, inline: true },
             )
             .setFooter({ text: `Position in queue: ${result.position}` });
+          if (result.added > 1) {
+            embed.addFields({ name: "Tracks added", value: String(result.added), inline: true });
+          }
           await interaction.editReply({ embeds: [embed] });
         }
       } catch (error) {

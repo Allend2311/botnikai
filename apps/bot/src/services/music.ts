@@ -34,6 +34,7 @@ interface GuildQueue {
   playing: boolean;
   nowPlaying: Track | null;
   suppressHistoryOnce: boolean;
+  suppressAutoplayOnce: boolean;
   manualStop: boolean;
   autoplay: boolean;
   recentAutoplay: string[];
@@ -95,6 +96,148 @@ async function resolveSpotifyToSearch(url: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function findVideoRenderer(value: unknown): Record<string, unknown> | null {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const renderer = findVideoRenderer(item);
+      if (renderer) return renderer;
+    }
+    return null;
+  }
+  if (!isRecord(value)) return null;
+  if (isRecord(value.videoRenderer)) return value.videoRenderer;
+  for (const item of Object.values(value)) {
+    const renderer = findVideoRenderer(item);
+    if (renderer) return renderer;
+  }
+  return null;
+}
+
+function getYouTubeDuration(value: unknown): number {
+  if (!isRecord(value) || typeof value.simpleText !== "string") return 0;
+  const parts = value.simpleText.split(":").map(Number);
+  if (parts.some((part) => !Number.isInteger(part) || part < 0)) return 0;
+  return parts.reduce((total, part) => total * 60 + part, 0);
+}
+
+async function searchYouTubeForSpotifyTrack(query: string): Promise<{ url: string; durationInSec: number } | null> {
+  const response = await fetch("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "user-agent": "Mozilla/5.0 (compatible; GuardBot/1.0)",
+    },
+    body: JSON.stringify({
+      context: { client: { clientName: "WEB", clientVersion: "2.20251212.01.00" } },
+      query,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error("YouTube search is temporarily unavailable.");
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("YouTube returned invalid search results for a Spotify playlist track.");
+  }
+  const renderer = findVideoRenderer(data);
+  const videoId = renderer?.videoId;
+  if (typeof videoId !== "string" || !videoId) return null;
+  return {
+    url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+    durationInSec: getYouTubeDuration(renderer.lengthText),
+  };
+}
+
+async function resolveSpotifyCollection(
+  url: string,
+  type: "sp_playlist" | "sp_album",
+  requestedBy: string,
+): Promise<Track[]> {
+  const collectionType = type === "sp_playlist" ? "playlist" : "album";
+  const segments = new URL(url).pathname.split("/").filter(Boolean);
+  const collectionIndex = segments.indexOf(collectionType);
+  const id = collectionIndex >= 0 ? segments[collectionIndex + 1] : undefined;
+  if (!id) throw new Error("Could not read the Spotify playlist link.");
+
+  const response = await fetch(`https://open.spotify.com/embed/${collectionType}/${encodeURIComponent(id)}`, {
+    headers: { "user-agent": "Mozilla/5.0 (compatible; GuardBot/1.0)" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error("Spotify could not load that playlist. Check that the link is public and try again.");
+
+  const html = await response.text();
+  const dataMatch = html.match(/<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+  if (!dataMatch) throw new Error("Spotify did not provide track details for that playlist.");
+
+  let data: unknown;
+  try {
+    data = JSON.parse(dataMatch[1]);
+  } catch {
+    throw new Error("Spotify returned invalid playlist data.");
+  }
+
+  const props = isRecord(data) && isRecord(data.props) ? data.props : null;
+  const pageProps = props && isRecord(props.pageProps) ? props.pageProps : null;
+  const state = pageProps && isRecord(pageProps.state) ? pageProps.state : null;
+  const stateData = state && isRecord(state.data) ? state.data : null;
+  const entity = stateData && isRecord(stateData.entity) ? stateData.entity : null;
+  const trackList = entity && Array.isArray(entity.trackList) ? entity.trackList : [];
+  const spotifyTracks = trackList.flatMap((item) => {
+    if (!isRecord(item) || item.isPlayable === false || typeof item.title !== "string" || !item.title.trim()) {
+      return [];
+    }
+    return [{
+      title: item.title.trim(),
+      artist: typeof item.subtitle === "string" ? item.subtitle.trim() : "",
+    }];
+  });
+  if (spotifyTracks.length === 0) throw new Error("That Spotify playlist has no playable tracks.");
+
+  const resolved: Track[] = [];
+  for (let index = 0; index < spotifyTracks.length; index += 5) {
+    const batch = spotifyTracks.slice(index, index + 5);
+    const tracks = await Promise.all(batch.map(async (spotifyTrack) => {
+      const query = [spotifyTrack.title, spotifyTrack.artist].filter(Boolean).join(" ");
+      const match = await searchYouTubeForSpotifyTrack(query);
+      if (!match) return null;
+      return {
+        title: spotifyTrack.title,
+        url: match.url,
+        duration: formatDuration(match.durationInSec ?? 0),
+        requestedBy,
+        source: type === "sp_playlist" ? "Spotify playlist" : "Spotify album",
+      } satisfies Track;
+    }));
+    resolved.push(...tracks.filter((track): track is Track => track !== null));
+  }
+
+  if (resolved.length === 0) throw new Error("Could not find playable videos for that Spotify playlist.");
+  return resolved;
+}
+
+export async function resolveTracks(query: string, requestedBy: string): Promise<Track[]> {
+  const trimmed = query.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    const url = new URL(trimmed);
+    if (url.hostname === "open.spotify.com") {
+      const segments = url.pathname.split("/").filter(Boolean);
+      if (segments.includes("playlist")) {
+        return resolveSpotifyCollection(trimmed, "sp_playlist", requestedBy);
+      }
+      if (segments.includes("album")) {
+        return resolveSpotifyCollection(trimmed, "sp_album", requestedBy);
+      }
+    }
+  }
+  return [await resolveTrack(trimmed, requestedBy)];
 }
 
 export async function resolveTrack(query: string, requestedBy: string): Promise<Track> {
@@ -257,7 +400,7 @@ async function getRecommendation(track: Track): Promise<Track | null> {
   }
 }
 
-async function playNext(guildId: string, autoplayDepth = 0): Promise<void> {
+async function playNext(guildId: string, autoplayDepth = 0, allowAutoplay = true): Promise<void> {
   const queue = queues.get(guildId);
   if (!queue) return;
   if (queue.advancing) return;
@@ -278,7 +421,7 @@ async function playNext(guildId: string, autoplayDepth = 0): Promise<void> {
     let next = queue.tracks.shift();
 
     // Autoplay: when queue is empty, pick a related track based on the last played song.
-    if (!next && queue.autoplay && autoplayDepth < 2) {
+    if (!next && allowAutoplay && queue.autoplay && autoplayDepth < 2) {
       const last = queue.history[queue.history.length - 1] ?? null;
       if (last) {
         const rec = await getRecommendation(last);
@@ -342,12 +485,12 @@ async function playNext(guildId: string, autoplayDepth = 0): Promise<void> {
       // Try the next track in queue; if none, stop.
       if (queue.tracks.length > 0) {
         queue.advancing = false;
-        await playNext(guildId, 0);
+        await playNext(guildId, 0, allowAutoplay);
         return;
-      } else if (queue.autoplay && autoplayDepth < 2) {
+      } else if (allowAutoplay && next.requestedBy === "Autoplay" && queue.autoplay && autoplayDepth < 2) {
         // try another autoplay pick, but limit retries to avoid loops
         queue.advancing = false;
-        await playNext(guildId, autoplayDepth + 1);
+        await playNext(guildId, autoplayDepth + 1, allowAutoplay);
         return;
       }
     }
@@ -503,6 +646,7 @@ export async function enqueue(
       playing: false,
       nowPlaying: null,
       suppressHistoryOnce: false,
+      suppressAutoplayOnce: false,
       manualStop: false,
       autoplay: true,
       recentAutoplay: [],
@@ -535,7 +679,9 @@ export async function enqueue(
         q.manualStop = false;
         return;
       }
-      void playNext(guild.id);
+      const allowAutoplay = !q?.suppressAutoplayOnce;
+      if (q) q.suppressAutoplayOnce = false;
+      void playNext(guild.id, 0, allowAutoplay);
     });
 
     player.on("error", (error) => {
@@ -543,10 +689,12 @@ export async function enqueue(
       const q = queues.get(guild.id);
       if (!q || q.manualStop || q.advancing) return;
       // Force idle flow so advancement happens once.
+      q.suppressAutoplayOnce = true;
       try {
         q.player.stop(true);
       } catch {
-        void playNext(guild.id);
+        q.suppressAutoplayOnce = false;
+        void playNext(guild.id, 0, false);
       }
     });
 
@@ -578,6 +726,20 @@ export async function enqueue(
 
   q.tracks.push(track);
   return { position: q.tracks.length, nowPlaying: false, track };
+}
+
+export async function enqueueTracks(
+  guild: Guild,
+  voiceChannel: VoiceBasedChannel,
+  tracks: Track[],
+): Promise<{ position: number; nowPlaying: boolean; track: Track; added: number }> {
+  const first = tracks[0];
+  if (!first) throw new Error("No playable tracks were found.");
+  const firstResult = await enqueue(guild, voiceChannel, first);
+  for (const track of tracks.slice(1)) {
+    await enqueue(guild, voiceChannel, track);
+  }
+  return { ...firstResult, added: tracks.length };
 }
 
 export function stop(guildId: string): boolean {
@@ -617,6 +779,7 @@ export async function skip(guildId: string): Promise<Track | null> {
   if (!queue || !queue.nowPlaying) return null;
   const skipped = queue.nowPlaying;
   const current = queue.nowPlaying;
+  queue.suppressAutoplayOnce = true;
 
   try {
     queue.player.stop(true);
@@ -640,10 +803,11 @@ export async function skip(guildId: string): Promise<Track | null> {
   // Fallback: if nothing advanced (e.g. idle event missed), advance explicitly.
   const q = queues.get(guildId);
   if (q && q.nowPlaying === current) {
+    q.suppressAutoplayOnce = false;
     q.manualStop = true;
     await new Promise((resolve) => setTimeout(resolve, 0));
     q.manualStop = false;
-    await playNext(guildId, 0);
+    await playNext(guildId, 0, false);
   }
 
   return skipped;

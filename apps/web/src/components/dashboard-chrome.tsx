@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { LogoutButton } from "@/components/logout-button";
 import { DashboardNav } from "@/components/dashboard-nav";
@@ -36,10 +36,19 @@ export function DashboardChrome({
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) router.refresh();
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [router]);
 
   useEffect(() => {
     if (!open) return;
