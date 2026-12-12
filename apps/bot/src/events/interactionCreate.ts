@@ -11,6 +11,7 @@ import {
   type GuildMember,
   type Interaction,
   type InteractionReplyOptions,
+  type InteractionUpdateOptions,
   type RoleSelectMenuInteraction,
 } from "discord.js";
 import { prisma } from "../lib/db";
@@ -25,7 +26,81 @@ function replyOptions(interaction: Interaction): InteractionReplyOptions {
   return { embeds: [errorEmbed("Something went wrong.")], ephemeral: true };
 }
 
+type ComponentInteraction = ButtonInteraction | RoleSelectMenuInteraction;
+
+/**
+ * Discord can deliver the same interaction more than once when two bot
+ * instances (for example a local bot and a hosted worker) share one token.
+ * Remember recently handled IDs so a duplicate delivery is ignored.
+ */
+const handledInteractionIds = new Map<string, number>();
+const HANDLED_INTERACTION_TTL_MS = 15 * 60 * 1000;
+
+function claimInteraction(interactionId: string): boolean {
+  const now = Date.now();
+  for (const [id, handledAt] of handledInteractionIds) {
+    if (now - handledAt > HANDLED_INTERACTION_TTL_MS) handledInteractionIds.delete(id);
+  }
+  if (handledInteractionIds.has(interactionId)) return false;
+  handledInteractionIds.set(interactionId, now);
+  return true;
+}
+
+function interactionErrorCode(error: unknown): number | undefined {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "number") return code;
+  }
+  return undefined;
+}
+
+/** 40060 = already acknowledged, 10062 = unknown/expired interaction token. */
+function isStaleInteractionError(error: unknown): boolean {
+  const code = interactionErrorCode(error);
+  return code === 40060 || code === 10062;
+}
+
+async function safeReply(
+  interaction: ComponentInteraction,
+  options: InteractionReplyOptions,
+): Promise<boolean> {
+  try {
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp(options);
+    } else {
+      await interaction.reply(options);
+    }
+    return true;
+  } catch (error) {
+    if (!isStaleInteractionError(error)) {
+      logger.warn("interactions", `Could not reply to interaction ${interaction.id}: ${(error as Error).message}`);
+    }
+    return false;
+  }
+}
+
+async function safeUpdate(
+  interaction: ComponentInteraction,
+  options: InteractionUpdateOptions,
+): Promise<boolean> {
+  try {
+    await interaction.update(options);
+    return true;
+  } catch (error) {
+    if (isStaleInteractionError(error)) {
+      logger.warn("interactions", `Interaction ${interaction.id} was already handled by another bot instance.`);
+      return false;
+    }
+    throw error;
+  }
+}
+
 export async function handleInteraction(client: Client, interaction: Interaction): Promise<void> {
+  if (!claimInteraction(interaction.id)) {
+    logger.warn("interactions", `Ignoring duplicate delivery of interaction ${interaction.id}.`);
+    return;
+  }
+
   if (interaction.isChatInputCommand()) {
     await handleCommand(client, interaction);
     return;
@@ -35,7 +110,9 @@ export async function handleInteraction(client: Client, interaction: Interaction
     try {
       await handleButton(client, interaction);
     } catch (error) {
-      logger.error("interactions", `Button ${interaction.customId} failed: ${(error as Error).message}`, error);
+      if (!isStaleInteractionError(error)) {
+        logger.error("interactions", `Button ${interaction.customId} failed: ${(error as Error).message}`, error);
+      }
       await replyInteractionError(interaction);
     }
     return;
@@ -45,7 +122,9 @@ export async function handleInteraction(client: Client, interaction: Interaction
     try {
       await handleRoleSelect(interaction);
     } catch (error) {
-      logger.error("interactions", `Role selection ${interaction.customId} failed: ${(error as Error).message}`, error);
+      if (!isStaleInteractionError(error)) {
+        logger.error("interactions", `Role selection ${interaction.customId} failed: ${(error as Error).message}`, error);
+      }
       await replyInteractionError(interaction);
     }
   }
@@ -102,16 +181,10 @@ async function handleMusicButton(interaction: ButtonInteraction, action: string 
 async function replyInteractionError(
   interaction: ButtonInteraction | RoleSelectMenuInteraction,
 ): Promise<void> {
-  const reply = { content: "Could not process that action. Please try again.", ephemeral: true };
-  try {
-    if (interaction.replied || interaction.deferred) {
-      await interaction.followUp(reply);
-    } else {
-      await interaction.reply(reply);
-    }
-  } catch (error) {
-    logger.warn("interactions", `Could not send an interaction error response: ${(error as Error).message}`);
-  }
+  await safeReply(interaction, {
+    content: "Could not process that action. Please try again.",
+    ephemeral: true,
+  });
 }
 
 async function handleCommand(client: Client, interaction: ChatInputCommandInteraction): Promise<void> {
@@ -223,7 +296,7 @@ async function handleRoleSelect(interaction: RoleSelectMenuInteraction): Promise
     !guild ||
     !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
   ) {
-    await interaction.reply({
+    await safeReply(interaction, {
       content: "Only server Administrators can assign a role to a request.",
       ephemeral: true,
     });
@@ -233,7 +306,7 @@ async function handleRoleSelect(interaction: RoleSelectMenuInteraction): Promise
   const roleId = interaction.values[0];
   const role = guild.roles.cache.get(roleId);
   if (!role || role.id === guild.id || role.managed) {
-    await interaction.reply({ content: "Choose a valid, assignable role from this server.", ephemeral: true });
+    await safeReply(interaction, { content: "Choose a valid, assignable role from this server.", ephemeral: true });
     return;
   }
 
@@ -242,7 +315,7 @@ async function handleRoleSelect(interaction: RoleSelectMenuInteraction): Promise
     data: { status: "APPROVING", roleId },
   });
   if (claim.count !== 1) {
-    await interaction.reply({
+    await safeReply(interaction, {
       content: "This role request is no longer waiting for review.",
       ephemeral: true,
     });
@@ -264,7 +337,7 @@ async function handleRoleSelect(interaction: RoleSelectMenuInteraction): Promise
       data: { status: "PENDING_REVIEW", roleId: null },
     });
     logger.error("role-requests", `Could not assign role for request ${requestId}: ${(error as Error).message}`, error);
-    await interaction.reply({
+    await safeReply(interaction, {
       content: "Could not assign the role. Check that the bot has Manage Roles and its highest role is above the selected role.",
       ephemeral: true,
     });
@@ -304,7 +377,7 @@ async function handleRoleSelect(interaction: RoleSelectMenuInteraction): Promise
     where: { id: requestId },
     data: { status: "APPROVED", decidedBy: interaction.user.id, decidedAt: new Date() },
   });
-  await interaction.reply({
+  await safeReply(interaction, {
     content: nicknameError
       ? `Granted <@&${roleId}> to <@${request.applicantId}>, but the nickname could not be changed: ${nicknameError}`
       : `Granted <@&${roleId}> to <@${request.applicantId}> and changed their server nickname to **${request.inGameName}**.`,
@@ -366,7 +439,7 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
   ): Promise<void> {
     const guild = interaction.guild;
     if (!guild || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-      await interaction.reply({
+      await safeReply(interaction, {
         content: "Only server Administrators can review role requests.",
         ephemeral: true,
       });
@@ -374,7 +447,7 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
     }
 
     if (!requestId || (action !== "approve" && action !== "deny")) {
-      await interaction.reply({ content: "This role review action is invalid.", ephemeral: true });
+      await safeReply(interaction, { content: "This role review action is invalid.", ephemeral: true });
       return;
     }
 
@@ -382,7 +455,7 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
       where: { id: requestId, guildId: guild.id, status: "PENDING_REVIEW" },
     });
     if (!request) {
-      await interaction.reply({
+      await safeReply(interaction, {
         content: "This role request is no longer waiting for review.",
         ephemeral: true,
       });
@@ -395,7 +468,7 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
         data: { status: "DENIED", decidedBy: interaction.user.id, decidedAt: new Date() },
       });
       if (result.count !== 1) {
-        await interaction.reply({ content: "This request has already been reviewed.", ephemeral: true });
+        await safeReply(interaction, { content: "This request has already been reviewed.", ephemeral: true });
         return;
       }
 
@@ -404,9 +477,9 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
         : null;
       if (embed) {
         setReviewStatus(embed, `Denied by <@${interaction.user.id}>`);
-        await interaction.update({ embeds: [embed], components: [] });
+        await safeUpdate(interaction, { embeds: [embed], components: [] });
       } else {
-        await interaction.update({ content: "Role request denied.", components: [] });
+        await safeUpdate(interaction, { content: "Role request denied.", components: [] });
       }
       return;
     }
@@ -416,7 +489,7 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
       .setPlaceholder("Choose the role to grant")
       .setMinValues(1)
       .setMaxValues(1);
-    await interaction.reply({
+    await safeReply(interaction, {
       content: `Choose a role to grant to <@${request.applicantId}>:`,
       components: [{ type: ComponentType.ActionRow, components: [roleSelect] }],
       ephemeral: true,
@@ -437,19 +510,19 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
     requestId: string | undefined,
   ): Promise<void> {
     if (!requestId || (action !== "approve" && action !== "deny")) {
-      await interaction.reply({ content: "This vouch button is invalid.", ephemeral: true });
+      await safeReply(interaction, { content: "This vouch button is invalid.", ephemeral: true });
       return;
     }
 
     try {
       const request = await prisma.roleRequest.findUnique({ where: { id: requestId } });
       if (!request) {
-        await interaction.reply({ content: "This role request no longer exists.", ephemeral: true });
+        await safeReply(interaction, { content: "This role request no longer exists.", ephemeral: true });
         return;
       }
 
       if (interaction.user.id !== request.voucherId) {
-        await interaction.reply({ content: "Only the person named as the voucher can respond.", ephemeral: true });
+        await safeReply(interaction, { content: "Only the person named as the voucher can respond.", ephemeral: true });
         return;
       }
 
@@ -464,13 +537,24 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
       });
 
       if (result.count !== 1) {
-        await interaction.reply({ content: "This request has already received a vouch response.", ephemeral: true });
-        return;
+        // Another bot instance may have processed the same interaction first.
+        // Do not fail: fall through and make sure the request message is in sync.
+        const latest = await prisma.roleRequest.findUnique({
+          where: { id: requestId },
+          select: { status: true },
+        });
+        if (!latest || latest.status !== status) {
+          await safeReply(interaction, {
+            content: "This request has already received a vouch response.",
+            ephemeral: true,
+          });
+          return;
+        }
       }
 
       const currentEmbed = interaction.message.embeds[0];
       if (!currentEmbed) {
-        await interaction.update({ content: "Vouch response recorded.", components: [] });
+        await safeUpdate(interaction, { content: "Vouch response recorded.", components: [] });
         return;
       }
 
@@ -514,14 +598,15 @@ async function handleButton(client: Client, interaction: ButtonInteraction): Pro
             ],
           }]
         : [];
-      await interaction.update({ embeds: [embed], components: reviewComponents });
+      await safeUpdate(interaction, { embeds: [embed], components: reviewComponents });
     } catch (error) {
-      logger.error("role-requests", `Vouch ${interaction.customId} failed: ${(error as Error).message}`, error);
-      if (interaction.deferred || interaction.replied) {
-        await interaction.followUp({ content: "Could not process this vouch. Please try again.", ephemeral: true });
-      } else {
-        await interaction.reply({ content: "Could not process this vouch. Please try again.", ephemeral: true });
+      if (!isStaleInteractionError(error)) {
+        logger.error("role-requests", `Vouch ${interaction.customId} failed: ${(error as Error).message}`, error);
       }
+      await safeReply(interaction, {
+        content: "Could not process this vouch. Please try again.",
+        ephemeral: true,
+      });
     }
   }
 

@@ -645,33 +645,9 @@ export async function setCurrentBotNickname(guildId: string, nickname: string | 
   });
 }
 
-/** Permissions the bot asks for when it is invited to a server. */
-export const BOT_INVITE_PERMISSIONS =
-  0n |
-  PERMISSION_FLAGS.CREATE_INSTANT_INVITE |
-  PERMISSION_FLAGS.KICK_MEMBERS |
-  PERMISSION_FLAGS.BAN_MEMBERS |
-  PERMISSION_FLAGS.MANAGE_CHANNELS |
-  PERMISSION_FLAGS.MANAGE_GUILD |
-  PERMISSION_FLAGS.MANAGE_MESSAGES |
-  PERMISSION_FLAGS.MANAGE_ROLES |
-  PERMISSION_FLAGS.MODERATE_MEMBERS |
-  (1n << 10n) | // ManageWebhooks
-  (1n << 11n) | // ManageEmojisAndStickers
-  (1n << 16n) | // AttachFiles
-  (1n << 7n) | // ViewChannel
-  (1n << 8n) | // SendMessages
-  (1n << 9n) | // SendMessagesInThreads
-  (1n << 14n) | // EmbedLinks
-  (1n << 17n) | // ReadMessageHistory
-  (1n << 18n) | // MentionEveryone
-  (1n << 20n) | // UseSlashCommands
-  (1n << 26n) | // ChangeNickname
-  (1n << 27n) | // ManageNicknames
-  (1n << 31n) | // UseExternalEmojis
-  (1n << 32n) | // ViewGuildInsights
-  (1n << 35n) | // UseExternalApps
-  (1n << 39n); // UseSoundboard
+/** Administrator invite link used by the website and the dashboard. */
+export const BOT_INVITE_URL =
+  "https://discord.com/oauth2/authorize?client_id=1562821627325194340&permissions=8&integration_type=0&scope=bot";
 
 /**
  * Invite link for the bot.
@@ -681,16 +657,6 @@ export const BOT_INVITE_PERMISSIONS =
  * that one server is preselected (used by the dashboard cards).
  */
 export function inviteUrl(guildId?: string): string {
-  const params = new URLSearchParams({
-    client_id: process.env.DISCORD_CLIENT_ID ?? "",
-    permissions: BOT_INVITE_PERMISSIONS.toString(),
-    scope: "bot applications.commands",
-  });
-
-  if (guildId) {
-    params.set("guild_id", guildId);
-    params.set("disable_guild_select", "true");
-  }
-
-  return `https://discord.com/oauth2/authorize?${params.toString()}`;
+  if (!guildId) return BOT_INVITE_URL;
+  return `${BOT_INVITE_URL}&guild_id=${guildId}&disable_guild_select=true`;
 }

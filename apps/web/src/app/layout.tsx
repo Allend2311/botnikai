@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: `${WEBSITE_NAME} — moderation, tickets & live notifications for Discord`,
+    default: `${WEBSITE_NAME} — moderation, tickets & music for Discord`,
     template: `%s · ${WEBSITE_NAME}`,
   },
   description: WEBSITE_DESCRIPTION,

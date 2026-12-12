@@ -1,7 +1,7 @@
 # GuardBot
 
 A Discord bot with a companion web dashboard — moderation, welcome & roles, a ticket
-system, Kick/TikTok live pings and Discord post notifications, all configurable from a website.
+system, role requests and a music player, all configurable from a website.
 
 Built as an npm-workspaces monorepo with **discord.js**, **Next.js 15** and **Prisma**.
 The database is **Prisma Postgres** — the bot and the dashboard share it.
@@ -19,9 +19,8 @@ The database is **Prisma Postgres** — the bot and the dashboard share it.
 | **Message templates** | Reusable messages with scheduled delivery, join/leave/role-added automations and sticky channel posts. |
 | **Role requests** | Any server member can post an in-game name and nominate a voucher. Requests and review cards stay in the submitting server channel; the bot does not DM applicants or vouchers. |
 | **Announcements** | Administrators can post styled announcements with an optional image or GIF and optional `@everyone` / `@here` pings using `/announcement send`. |
-| **Kick & TikTok live pings** | Uses Discord presence updates to announce matching Kick/TikTok streaming activities and ping a configured role; no platform API is used. |
-| **New post notifications** | Reposts new Discord forum/channel posts into an announcement channel. External-platform videos are not monitored. |
-| **Dashboard** | Discord OAuth2 login, server picker, pages for every setting, and a live bot online/offline indicator. |
+| **Music** | `/listening play` joins your voice channel and streams from YouTube, SoundCloud, Spotify links and direct audio URLs. Pause, resume, skip, inspect the queue and stop from Discord or the dashboard. |
+| **Dashboard** | Discord OAuth2 login, server picker, pages for every setting, a music guide and a live bot online/offline indicator. |
 | **Owner admin area** | Private `/owner` tools: sign-in IP history for signed-in users and an on-demand moderation text classifier trained on removed messages. |
 
 All user-facing timestamps on the site, in bot logs and in ticket transcripts are displayed in **Philippine Time** (`Asia/Manila`, UTC+8). Dates are stored as normal UTC instants in the database; only the display is converted. Discord `<t:...>` timestamps in embeds still follow each viewer's own Discord timezone setting.
@@ -37,7 +36,7 @@ All user-facing timestamps on the site, in bot logs and in ticket transcripts ar
 │   │   ├── src/
 │   │   │   ├── commands/    # slash commands
 │   │   │   ├── events/      # gateway events
-│   │   │   ├── services/    # business logic (moderation, tickets, live, …)
+│   │   │   ├── services/    # business logic (moderation, tickets, music, …)
 │   │   │   └── lib/         # db, settings, embeds, permissions, logger
 │   │   └── deploy-commands.ts
 │   └── web/            # Next.js 15 App Router dashboard + landing page
@@ -86,11 +85,11 @@ All user-facing timestamps on the site, in bot logs and in ticket transcripts ar
    `DISCORD_CLIENT_SECRET`.
 5. Open **Bot → Privileged Gateway Intents** and enable:
    - **Server Members Intent** (welcome messages, auto-roles)
-   - **Server Presence Intent** (live/streaming detection)
+   - **Server Presence Intent** (online member counts)
    - **Message Content Intent** (auto-moderation)
 
-   > Without these three intents the bot still runs, but welcome messages, live
-   > announcements and auto-moderation stay silent.
+   > Without these three intents the bot still runs, but welcome messages, online
+   > counts and auto-moderation stay silent.
 
 6. Make the bot invitable by everyone:
    - **Bot → Public Bot** must be **enabled** (Authorization Flow). While it is off,
@@ -142,9 +141,25 @@ DATABASE_URL="postgres://USER:PASSWORD@pooled.db.prisma.io:5432/postgres?sslmode
 DIRECT_URL="your-direct-postgres-connection-string"
 
 APP_URL=http://localhost:3000
+
+# Optional bot presence (these are the defaults)
+BOT_PRESENCE_STATUS=dnd
+BOT_ACTIVITY_TYPE=Playing
+BOT_ACTIVITY_NAME=Exploring the forest
+BOT_ACTIVITY_STATE=On an adventure
 ```
 
 Keep connection strings private. Verify the connection with `npm run db:check`.
+
+`BOT_PRESENCE_STATUS` accepts `online`, `idle`, `dnd`, or `invisible`.
+`BOT_ACTIVITY_TYPE` accepts `Playing`, `Streaming`, `Listening`, `Watching`,
+`Custom`, or `Competing`. Set `BOT_ACTIVITY_URL` when using `Streaming`, and set
+`BOT_USERNAME` if you also want the bot account renamed on startup.
+
+> Bots set presence through Discord's Gateway. The Discord Game SDK / Rich
+> Presence API (`discordpp`, `SetDetails`, `UpdateRichPresence`) only works
+> inside desktop apps and cannot be used by a bot. For bots, `BOT_ACTIVITY_NAME`
+> is the visible line and `BOT_ACTIVITY_STATE` is the optional second line.
 
 ---
 
@@ -242,21 +257,16 @@ you want to announce an update. To generate it locally, run
 2. Pick a server. Only servers where the bot is installed **and** where you have
    **Administrator** or **Manage Server** permission are listed. Server Administrators
    can use every feature scoped to that server.
-3. Configure auto-moderation, welcome messages, roles, tickets and notifications.
+3. Configure auto-moderation, welcome messages, roles, tickets and music.
    Every change is written to the same database the bot reads, so it takes effect
    immediately.
    Under **Messages → Templates**, create, preview, duplicate, delete, and send reusable
    text/embed messages to a selected text channel. Administrators can also schedule
    messages, configure join/leave/role-added automations, and manage sticky posts.
-4. For Kick/TikTok live announcements, enable the Server Presence and Server Members
-   intents in the Discord Developer Portal, enable **Live announcements**, and choose
-   the announcement channel and any combination of role, `@everyone`, or `@here` pings.
-   The bot needs Discord's **Mention @everyone, @here, and All Roles** permission in the
-   announcement channel for broadcast mentions. Add the exact Kick/TikTok profile usernames
-   under **Streaming accounts**. The bot announces a live activity only when Discord
-   provides a Streaming URL whose username matches one of those accounts. It does not
-   query either platform's API, and Discord may not expose activity URLs for every
-   streamer. Latest Kick/TikTok posts are not monitored in this API-free mode.
+4. The **Music** page documents the `/listening` and `!play` commands, supported
+   sources and the permissions the bot needs. Music is started from Discord: join a
+   voice channel and run `/listening play <song or URL>` (or `!play`). The bot joins
+   the channel, plays the track and keeps a queue per server.
 
 > The dashboard and the bot share one database — that is why the website can change
 > bot behaviour without restarting it.
@@ -309,7 +319,10 @@ samples accumulate.
 **Configuration** — `/settings` `/logs` `/automod`
 
 **Setup** — `/welcome` `/goodbye` `/autorole` `/reactionrole` `/ticketpanel`
-`/ticket` (create · admin-only close · rename · list) `/liveconfig` `/livecheck` `/postconfig` `/posttest`
+`/ticket` (create · admin-only close · rename · list)
+
+**Music** — `/listening play` `/listening pause` `/listening resume` `/listening skip`
+`/listening queue` `/listening now` `/listening stop`
 
 **Role requests & announcements** — `/rolerequest submit`
 `/announcement send`
@@ -327,9 +340,7 @@ update Discord's registered global commands. Global command updates can take up 
 an hour to appear.
 
 Configure dashboard settings or use the matching slash commands where available.
-Use `/liveconfig everyone` and `/liveconfig here`, or `/postconfig everyone` and
-`/postconfig here`, to enable or disable broadcast mentions in automatic announcements.
-`/announcement send` also has optional `ping-everyone` and `ping-here` options.
+`/announcement send` has optional `ping-everyone` and `ping-here` options.
 The dashboard's **Messages** page includes reusable templates, scheduled sends,
 member-event automations and sticky posts. Scheduled messages are sent while the
 bot is online; the dashboard shows the bot's last reported online status. Dashboard
@@ -342,9 +353,9 @@ and choose a role there, or review it in the **Role Requests** dashboard page.
 When approved, the applicant receives the selected role and their server nickname
 is changed to the submitted in-game name (maximum 32 characters). The bot needs
 Manage Nicknames permission and a role position above the applicant. Make that
-channel visible to the server Administrators. Manage community streaming profile links in
-**Notifications**; automatic live alerts respond to Discord streaming activities,
-not external platform status.
+channel visible to the server Administrators. The **Music** dashboard page shows
+command usage and playback requirements; music itself is started from Discord with
+`/listening play` or `!play`.
 Set welcome and farewell image/GIF URLs from the dashboard, or with
 `/welcome image` and `/goodbye image`. Use a publicly accessible HTTPS image URL;
 leave the slash-command URL empty to clear an image.
@@ -399,7 +410,8 @@ the bot and the website, and reads the database connection strings from `.env`.
 
 | Symptom | Fix |
 | --- | --- |
-| Welcome messages or live pings never arrive | Enable the **Server Members** and **Server Presence** intents in the developer portal. |
+| Welcome messages never arrive | Enable the **Server Members** intent in the developer portal. |
+| Music does not play | Make sure the bot is online, you are in a voice channel, and the bot has **Connect** and **Speak** there. |
 | Auto-moderation ignores messages | Enable the **Message Content** intent. |
 | "Manage Server" error in the dashboard | The bot cannot see your member permissions — make sure it is in the server with the `Manage Server` permission, and that you signed in with an account that has it. |
 | Slash commands do not appear | Restart the bot and check for `Commands registered in guild <ID>` in its logs. Confirm the bot is installed in the server with `applications.commands` and the user has Administrator permission there. |

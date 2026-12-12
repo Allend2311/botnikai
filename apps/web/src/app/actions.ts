@@ -4,10 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   AUTOMOD_ACTIONS,
-  STREAM_PLATFORMS,
   type AutomodAction,
 } from "@guardbot/shared";
-import { Prisma } from "@prisma/client";
 import { WEBSITE_NAME } from "@/lib/brand";
 import { requireGuildAdministrator, requireGuildManager } from "@/lib/auth";
 import {
@@ -441,40 +439,6 @@ export async function denyRoleRequest(
   }
 }
 
-export async function addLiveStreamAccount(guildId: string, formData: FormData): Promise<void> {
-  await requireGuildManager(guildId);
-  const platform = str(formData, "platform");
-  const username = str(formData, "username").replace(/^@+/, "");
-
-  if (!STREAM_PLATFORMS.includes(platform as (typeof STREAM_PLATFORMS)[number])) {
-    throw new Error("Choose a supported streaming platform.");
-  }
-  if (!/^[A-Za-z0-9._-]{1,100}$/.test(username)) {
-    throw new Error("Enter a valid username without a URL.");
-  }
-
-  try {
-    await prisma.liveStreamAccount.create({ data: { guildId, platform, username } });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      throw new Error("That account has already been added to this server.");
-    }
-    throw error;
-  }
-
-  refresh(guildId, "notifications");
-}
-
-export async function removeLiveStreamAccount(guildId: string, accountId: string): Promise<void> {
-  await requireGuildManager(guildId);
-  const result = await prisma.liveStreamAccount.deleteMany({ where: { id: accountId, guildId } });
-  if (result.count !== 1) {
-    throw new Error("This streaming account was not found.");
-  }
-
-  refresh(guildId, "notifications");
-}
-
 // ---------------------------------------------------------------------------
 // Message templates
 // ---------------------------------------------------------------------------
@@ -903,41 +867,6 @@ export async function removeReactionRole(guildId: string, roleId: string): Promi
   await requireGuildManager(guildId);
   await prisma.reactionRole.deleteMany({ where: { guildId, id: roleId } });
   refresh(guildId, "welcome");
-}
-
-// ---------------------------------------------------------------------------
-// Notifications (live + posts)
-// ---------------------------------------------------------------------------
-
-export async function saveNotifications(guildId: string, formData: FormData): Promise<void> {
-  await requireGuildManager(guildId);
-
-  const data = {
-    liveEnabled: bool(formData, "liveEnabled"),
-    liveChannelId: nullable(str(formData, "liveChannelId")),
-    liveRoleId: nullable(str(formData, "liveRoleId")),
-    livePingEveryone: bool(formData, "livePingEveryone"),
-    livePingHere: bool(formData, "livePingHere"),
-    liveAnnounceEnd: bool(formData, "liveAnnounceEnd"),
-    liveIncludeUrl: bool(formData, "liveIncludeUrl"),
-    postEnabled: bool(formData, "postEnabled"),
-    postForumChannelId: nullable(str(formData, "postForumChannelId")),
-    postWatchChannelId: nullable(str(formData, "postWatchChannelId")),
-    postChannelId: nullable(str(formData, "postChannelId")),
-    postRoleId: nullable(str(formData, "postRoleId")),
-    postPingEveryone: bool(formData, "postPingEveryone"),
-    postPingHere: bool(formData, "postPingHere"),
-    postPingAuthor: bool(formData, "postPingAuthor"),
-    postIncludeContent: bool(formData, "postIncludeContent"),
-  };
-
-  await prisma.guildSettings.upsert({
-    where: { guildId },
-    update: data,
-    create: { guildId, ...data },
-  });
-
-  refresh(guildId, "notifications");
 }
 
 // ---------------------------------------------------------------------------

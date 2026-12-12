@@ -2,7 +2,6 @@ import {
   APIEmbed,
   APIEmbedField,
   EmbedBuilder,
-  PermissionFlagsBits,
   Colors,
 } from "discord.js";
 
@@ -44,24 +43,6 @@ export function toApiEmbed(embed: EmbedBuilder): APIEmbed {
   return embed.toJSON();
 }
 
-/** Permission bitfield used for the "Add to server" button on the website. */
-export const INVITE_PERMISSIONS =
-  PermissionFlagsBits.ViewChannel |
-  PermissionFlagsBits.SendMessages |
-  PermissionFlagsBits.SendMessagesInThreads |
-  PermissionFlagsBits.EmbedLinks |
-  PermissionFlagsBits.AttachFiles |
-  PermissionFlagsBits.ReadMessageHistory |
-  PermissionFlagsBits.ManageMessages |
-  PermissionFlagsBits.ManageChannels |
-  PermissionFlagsBits.ManageRoles |
-  PermissionFlagsBits.KickMembers |
-  PermissionFlagsBits.BanMembers |
-  PermissionFlagsBits.ModerateMembers |
-  PermissionFlagsBits.CreateInstantInvite |
-  PermissionFlagsBits.MoveMembers |
-  PermissionFlagsBits.MuteMembers |
-  PermissionFlagsBits.DeafenMembers |
-  PermissionFlagsBits.Connect |
-  PermissionFlagsBits.UseExternalEmojis |
-  PermissionFlagsBits.AddReactions;
+/** Administrator invite link used by the website and the /invite command. */
+export const BOT_INVITE_URL =
+  "https://discord.com/oauth2/authorize?client_id=1562821627325194340&permissions=8&integration_type=0&scope=bot";

@@ -30,6 +30,11 @@ const ITEMS = [
     icon: <path d="M4 5h16v12H9l-5 4V5Zm4 4h8m-8 4h6" />,
   },
   {
+    key: "music",
+    label: "Music",
+    icon: <path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />,
+  },
+  {
     key: "tickets",
     label: "Tickets",
     icon: <path d="M4 6h16v12H4zM4 8l8 5 8-5" />,

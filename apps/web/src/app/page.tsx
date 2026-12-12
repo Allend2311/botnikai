@@ -37,28 +37,28 @@ const FEATURES = [
     tag: "Support",
   },
   {
-    icon: <path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 4v4l3 2" />,
-    title: "Live & streaming pings",
+    icon: <path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />,
+    title: "Music in voice",
     description:
-      "When Discord reports a Kick or TikTok streaming activity, your channel is notified and the configured role gets pinged.",
-    accent: "from-emerald-500/20 to-emerald-500/0 text-emerald-300",
-    glow: "bg-emerald-500/10",
-    tag: "Realtime",
+      "Queue songs from YouTube, SoundCloud and Spotify links with /listening play, then pause, resume, skip, inspect the queue or stop from Discord or the dashboard.",
+    accent: "from-fuchsia-500/20 to-fuchsia-500/0 text-fuchsia-300",
+    glow: "bg-fuchsia-500/10",
+    tag: "Audio",
   },
   {
-    icon: <path d="M4 5h16v14H4zM8 9h8M8 13h5" />,
-    title: "New post notifications",
+    icon: <path d="M12 3v18m9-9H3m16-6-3 3m0 6 3 3M5 6l3 3m0 6-3 3" />,
+    title: "Role requests & vouches",
     description:
-      "Forum posts and channel announcements are reposted to your notification channel with a preview, a jump link and an optional ping.",
+      "Members submit whitelist applications with a voucher, and administrators review every request from Discord or the dashboard.",
     accent: "from-amber-500/20 to-amber-500/0 text-amber-300",
     glow: "bg-amber-500/10",
-    tag: "Broadcast",
+    tag: "Applications",
   },
   {
     icon: <path d="M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0Zm3 0 2 2 4-4" />,
     title: "Web dashboard",
     description:
-      "Sign in with Discord and configure everything — auto-mod rules, welcome messages, roles, tickets and notification channels.",
+      "Sign in with Discord and configure everything — auto-mod rules, welcome messages, roles, tickets and music.",
     accent: "from-violet-500/20 to-violet-500/0 text-violet-300",
     glow: "bg-violet-500/10",
     tag: "Control",
@@ -75,7 +75,7 @@ const STEPS = [
   {
     step: "02",
     title: "Pick your channels",
-    description: `Use the slash commands in Discord or the dashboard to point ${WEBSITE_NAME} at your welcome, mod-log, live and ticket channels.`,
+    description: `Use the slash commands in Discord or the dashboard to point ${WEBSITE_NAME} at your welcome, mod-log, music and ticket settings.`,
   },
   {
     step: "03",
@@ -132,14 +132,17 @@ const COMMAND_GROUPS = [
     ],
   },
   {
-    name: "Live & Posts",
-    icon: <path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 4v4l3 2" />,
-    accent: "from-emerald-500/20 to-emerald-500/0 text-emerald-300",
+    name: "Music",
+    icon: <path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />,
+    accent: "from-fuchsia-500/20 to-fuchsia-500/0 text-fuchsia-300",
     commands: [
-      ["/liveconfig", "Configure Kick/TikTok live notifications"],
-      ["/livecheck", "Scan for members currently streaming"],
-      ["/postconfig", "Configure forum/channel post notifications"],
-      ["/posttest", "Send a test post announcement"],
+      ["/listening play", "Play a song by name or URL in your voice channel"],
+      ["/listening pause", "Pause the current song"],
+      ["/listening resume", "Resume playback"],
+      ["/listening skip", "Skip to the next song"],
+      ["/listening queue", "Show the song queue and recently played songs"],
+      ["/listening now", "Show what is playing right now"],
+      ["/listening stop", "Stop playback and leave the voice channel"],
     ],
   },
   {
@@ -188,19 +191,19 @@ const COMMAND_GROUPS = [
 const FAQS = (name: string) => [
   {
     q: "Does the bot need privileged intents?",
-    a: "Yes. Enable Server Members, Server Presence and Message Content in the Discord developer portal so welcome messages, live detection and auto-mod work as expected.",
+    a: "Yes. Enable Server Members, Server Presence and Message Content in the Discord developer portal so welcome messages, online counts and auto-mod work as expected.",
   },
   {
     q: "Where is my data stored?",
     a: "In a shared PostgreSQL database (Prisma Postgres). Server settings, moderation history, tickets and message templates are stored there for both the bot and the dashboard.",
   },
   {
-    q: "How do live notifications work?",
-    a: `${name} listens to Discord presence updates and announces Kick or TikTok streams when Discord reports a streaming activity with a matching platform URL. No streaming API is used; Discord may not expose these URLs for every streamer.`,
+    q: "How does the music player work?",
+    a: `${name} joins the voice channel you are in and streams audio from YouTube, SoundCloud, Spotify links and direct audio URLs. Use /listening play or !play, then control it with /listening pause, resume, skip, queue, now and stop.`,
   },
   {
     q: "Can I manage everything from the website?",
-    a: "Yes. Sign in with Discord, pick a server where you have the Manage Server permission and configure auto-mod, welcome messages, roles, tickets and notifications.",
+    a: "Yes. Sign in with Discord, pick a server where you have the Manage Server permission and configure auto-mod, welcome messages, roles, tickets and music.",
   },
 ];
 
@@ -680,7 +683,7 @@ export default async function HomePage({
                 <span className="text-base font-semibold text-white">{WEBSITE_NAME}</span>
               </div>
               <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-500">
-                A modern Discord guardian for moderation, onboarding, support and live alerts. Built
+                A modern Discord guardian for moderation, onboarding, support and music. Built
                 with discord.js, Next.js and Prisma.
               </p>
               <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.025] px-3 py-1.5 text-[10px] text-slate-500">

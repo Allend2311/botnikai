@@ -55,7 +55,7 @@ export default async function SettingsPage({
             <ChannelSelect
               name="activityLogChannelId"
               label="Activity log"
-              description="Live announcements, new posts and other server activity."
+              description="Server activity, role changes and moderation updates."
               options={channelSelect}
               defaultValue={settings.activityLogChannelId}
             />
@@ -122,7 +122,7 @@ export default async function SettingsPage({
             Make sure the <span className="text-slate-300">Server Members</span>,{" "}
             <span className="text-slate-300">Server Presence</span> and{" "}
             <span className="text-slate-300">Message Content</span> intents are enabled in the
-            Discord developer portal — otherwise welcome messages, live detection and auto-mod stay
+            Discord developer portal — otherwise welcome messages, online counts and auto-mod stay
             silent.
           </p>
           <p className="text-xs text-slate-600">{WEBSITE_NAME} · dashboard</p>

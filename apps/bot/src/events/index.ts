@@ -1,6 +1,5 @@
 import {
   Events,
-  type AnyThreadChannel,
   type Client,
   type GuildMember,
   type Message,
@@ -11,9 +10,7 @@ import { ensureGuild } from "../lib/settings";
 import { handleInteraction } from "./interactionCreate";
 import { onGuildMemberAdd, onGuildMemberRemove, onGuildMemberUpdate } from "./members";
 import { onMessageCreate, onMessageUpdate, onReactionAdd } from "./messages";
-import { onPresenceUpdate } from "./presenceUpdate";
 import { onReady } from "./ready";
-import { announceChannelPost, onThreadCreate } from "./threads";
 import { setBotOnline } from "../services/botStatus";
 
 export function registerEvents(client: Client): void {
@@ -55,23 +52,8 @@ export function registerEvents(client: Client): void {
     );
   });
 
-  client.on(Events.PresenceUpdate, (oldPresence, newPresence) => {
-    void onPresenceUpdate(client, oldPresence, newPresence);
-  });
-
-  client.on(Events.ThreadCreate, (thread) => {
-    void onThreadCreate(thread as AnyThreadChannel);
-  });
-
-  client.on(Events.ChannelCreate, (channel) => {
-    if (channel.isThread()) {
-      void onThreadCreate(channel as AnyThreadChannel);
-    }
-  });
-
   client.on(Events.MessageCreate, (message) => {
     void onMessageCreate(message as Message);
-    void announceChannelPost(message as Message);
   });
 
   client.on(Events.MessageUpdate, (oldMessage, newMessage) => {

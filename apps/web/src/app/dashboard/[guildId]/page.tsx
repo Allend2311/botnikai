@@ -27,13 +27,12 @@ const MODULES = [
     enabled: () => true,
   },
   {
-    key: "notifications",
-    title: "Live & post pings",
-    description: "Announce streams and new posts.",
-    icon: <path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 4v4l3 2" />,
-    tone: "text-emerald-300",
-    enabled: (settings: { liveEnabled: boolean; postEnabled: boolean }) =>
-      settings.liveEnabled || settings.postEnabled,
+    key: "music",
+    title: "Music player",
+    description: "Queue songs in voice with /listening.",
+    icon: <path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />,
+    tone: "text-fuchsia-300",
+    enabled: () => true,
   },
   {
     key: "moderation",

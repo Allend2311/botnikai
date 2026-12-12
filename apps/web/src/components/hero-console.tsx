@@ -3,7 +3,7 @@ const RAIL = [
   { label: "Moderation", active: false },
   { label: "Welcome", active: false },
   { label: "Tickets", active: false },
-  { label: "Notifications", active: false },
+  { label: "Music", active: false },
 ];
 
 const ACTIVITY = [
@@ -20,10 +20,10 @@ const ACTIVITY = [
     detail: "Welcome · just now",
   },
   {
-    tone: "text-emerald-300 bg-emerald-500/10 border-emerald-400/20",
-    icon: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 4v4l3 2",
-    title: "Live notification sent",
-    detail: "#streams · 6m ago",
+    tone: "text-fuchsia-300 bg-fuchsia-500/10 border-fuchsia-400/20",
+    icon: "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+    title: "Now playing in voice",
+    detail: "#music · 6m ago",
   },
 ];
 
@@ -125,11 +125,11 @@ export function HeroConsole() {
             <div className="mt-3 rounded-xl border border-white/[0.065] bg-ink-950/40 p-3 sm:p-4">
               <div className="flex items-center justify-between">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                  Live activity
+                  Recent activity
                 </p>
                 <span className="flex items-center gap-1.5 text-[9px] text-slate-600">
                   <span className="h-1 w-1 rounded-full bg-emerald-400" />
-                  streaming
+                  connected
                 </span>
               </div>
               <ul className="mt-3 space-y-2">

@@ -1,7 +1,7 @@
 import { ActivityType, ChannelType, EmbedBuilder, GuildMember, PermissionFlagsBits, SlashCommandBuilder, type GuildBasedChannel, type Role } from "discord.js";
 import { APP_NAME } from "@guardbot/shared";
 import { prisma } from "../lib/db";
-import { errorEmbed, infoEmbed, INVITE_PERMISSIONS, successEmbed } from "../lib/embeds";
+import { errorEmbed, infoEmbed, BOT_INVITE_URL, successEmbed } from "../lib/embeds";
 import { isBotOwner, resolveCreatorId } from "../lib/owners";
 import { config } from "../config";
 import type { Command } from "../types";
@@ -9,8 +9,6 @@ import { buildPlayerMessage, enqueue, getNowPlaying, getQueueInfo, pause, resolv
 import { moderationCommands } from "./moderation";
 import { welcomeCommands } from "./welcome";
 import { ticketCommands } from "./tickets";
-import { liveCommands } from "./live";
-import { postCommands } from "./posts";
 import { roleRequestCommands } from "./roleRequests";
 import { announcementCommands } from "./announcement";
 import { broadcastCommands } from "./broadcast";
@@ -35,8 +33,7 @@ export const helpCommand: Command = {
       { name: "Moderation", commands: moderationCommands },
       { name: "Welcome & roles", commands: welcomeCommands },
       { name: "Tickets", commands: ticketCommands },
-      { name: "Live notifications", commands: liveCommands },
-      { name: "Post notifications", commands: postCommands },
+      { name: "Music", commands: [listeningCommand] },
       { name: "Role requests", commands: roleRequestCommands },
       { name: "Announcements", commands: announcementCommands },
       { name: "Configuration", commands: configCommands },
@@ -67,14 +64,7 @@ export const inviteCommand: Command = {
   data: new SlashCommandBuilder().setName("invite").setDescription("Get the invite link of the bot"),
   adminOnly: false,
   async execute({ interaction }) {
-    const clientId = interaction.client.user?.id;
-    if (!clientId) {
-      await interaction.reply({ embeds: [errorEmbed("The invite link is not available right now.")], ephemeral: true });
-      return;
-    }
-
-    const url = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=${INVITE_PERMISSIONS}&scope=bot%20applications.commands`;
-    await interaction.reply({ embeds: [infoEmbed("Add me to your server", url)], ephemeral: true });
+    await interaction.reply({ embeds: [infoEmbed("Add me to your server", BOT_INVITE_URL)], ephemeral: true });
   },
 };
 
