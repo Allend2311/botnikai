@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Card, EmptyState, Select, Textarea } from "@/components/ui";
+import { Badge, Card, EmptyState, Textarea } from "@/components/ui";
+import { StyledSelect as Select } from "@/components/styled-select";
 
 interface Prediction {
   label: string;
@@ -168,7 +169,7 @@ export function ModelConsole({ hasModel }: { hasModel: boolean }) {
               value: label,
               label: label.toLowerCase(),
             }))}
-            onChange={(event) => setSampleLabel(event.target.value)}
+            onValueChange={setSampleLabel}
           />
           <Textarea
             name="sample-text"

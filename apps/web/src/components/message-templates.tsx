@@ -15,6 +15,7 @@ import {
   type MessageTemplateActionState,
 } from "@/app/actions";
 import { Badge, Input, Textarea } from "@/components/ui";
+import { StyledSelect as Select } from "@/components/styled-select";
 import { SubmitButton } from "@/components/submit-button";
 import { PageHeader } from "@/components/page-header";
 
@@ -524,20 +525,20 @@ function TemplateEditor({
                 <div className="mx-auto max-w-xl space-y-5 py-5">
                   <p className="text-center text-sm text-slate-300">Send this template into a channel</p>
                   <form action={sendFormAction} className="space-y-5">
-                    <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-200">Channel</span>
-                      <select
+                    <div className="space-y-2">
+                      <label htmlFor="template-send-channel" className="block text-sm font-semibold text-slate-200">Channel</label>
+                      <Select
+                        id="template-send-channel"
                         name="channelId"
                         required
                         defaultValue=""
-                        className="w-full rounded-xl border border-white/10 bg-ink-950 px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400"
-                      >
-                        <option value="" disabled>Select a channel</option>
-                        {channels.map((channel) => (
-                          <option key={channel.value} value={channel.value}>{channel.label}</option>
-                        ))}
-                      </select>
-                    </label>
+                        placeholder="Select a channel"
+                        options={[
+                          { value: "", label: "Select a channel", disabled: true },
+                          ...channels,
+                        ]}
+                      />
+                    </div>
                     <label className="flex items-center gap-3 text-sm text-slate-300">
                       <input type="checkbox" defaultChecked disabled className="h-4 w-4 accent-brand-500" />
                       Mentions are disabled for safety
@@ -573,20 +574,20 @@ function TemplateEditor({
                 <div className="mx-auto max-w-xl space-y-5 py-5">
                   <p className="text-center text-sm text-slate-300">Schedule this template to be sent later</p>
                   <form action={scheduleFormAction} className="space-y-5">
-                    <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-200">Channel</span>
-                      <select
+                    <div className="space-y-2">
+                      <label htmlFor="template-schedule-channel" className="block text-sm font-semibold text-slate-200">Channel</label>
+                      <Select
+                        id="template-schedule-channel"
                         name="channelId"
                         required
                         defaultValue=""
-                        className="w-full rounded-xl border border-white/10 bg-ink-950 px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400"
-                      >
-                        <option value="" disabled>Select a channel</option>
-                        {channels.map((channel) => (
-                          <option key={channel.value} value={channel.value}>{channel.label}</option>
-                        ))}
-                      </select>
-                    </label>
+                        placeholder="Select a channel"
+                        options={[
+                          { value: "", label: "Select a channel", disabled: true },
+                          ...channels,
+                        ]}
+                      />
+                    </div>
                     <div className="grid grid-cols-2 gap-3">
                       <label className="block space-y-2">
                         <span className="text-sm font-semibold text-slate-200">Date</span>
@@ -621,23 +622,32 @@ function TemplateEditor({
                 <div className="mx-auto max-w-xl space-y-5 py-5">
                   <p className="text-center text-sm text-slate-300">Set up automatic sending for this template</p>
                   <form action={automationFormAction} className="space-y-4 rounded-xl border border-white/[0.07] bg-ink-950/40 p-5">
-                    <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-200">Trigger</span>
-                      <select name="trigger" required className="w-full rounded-xl border border-white/10 bg-ink-950 px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400">
-                        <option value="JOIN">On member join</option>
-                        <option value="LEAVE">On member leave</option>
-                        <option value="ROLE_ADDED">When a role is added</option>
-                      </select>
-                    </label>
-                    <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-200">Channel</span>
-                      <select name="channelId" className="w-full rounded-xl border border-white/10 bg-ink-950 px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400">
-                        <option value="">DM user</option>
-                        {channels.map((channel) => (
-                          <option key={channel.value} value={channel.value}>{channel.label}</option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="space-y-2">
+                      <label htmlFor="template-automation-trigger" className="block text-sm font-semibold text-slate-200">Trigger</label>
+                      <Select
+                        id="template-automation-trigger"
+                        name="trigger"
+                        required
+                        defaultValue="JOIN"
+                        options={[
+                          { value: "JOIN", label: "On member join" },
+                          { value: "LEAVE", label: "On member leave" },
+                          { value: "ROLE_ADDED", label: "When a role is added" },
+                        ]}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="template-automation-channel" className="block text-sm font-semibold text-slate-200">Channel</label>
+                      <Select
+                        id="template-automation-channel"
+                        name="channelId"
+                        defaultValue=""
+                        options={[
+                          { value: "", label: "DM user" },
+                          ...channels,
+                        ]}
+                      />
+                    </div>
                     <ActionNotice state={automationState} />
                     <div className="flex justify-end pt-2">
                       <SubmitButton disabled={!canManage || !template}>Save automation</SubmitButton>
@@ -648,14 +658,16 @@ function TemplateEditor({
                 <div className="mx-auto max-w-xl space-y-5 py-5">
                   <p className="text-center text-sm text-slate-300">Make this message stick to the bottom of a channel</p>
                   <form action={stickyFormAction} className="space-y-4 rounded-xl border border-white/[0.07] bg-ink-950/40 p-5">
-                    <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-slate-200">Channel</span>
-                      <select name="channelId" required className="w-full rounded-xl border border-white/10 bg-ink-950 px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400">
-                        {channels.map((channel) => (
-                          <option key={channel.value} value={channel.value}>{channel.label}</option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="space-y-2">
+                      <label htmlFor="template-sticky-channel" className="block text-sm font-semibold text-slate-200">Channel</label>
+                      <Select
+                        id="template-sticky-channel"
+                        name="channelId"
+                        required
+                        defaultValue={channels[0]?.value ?? ""}
+                        options={channels}
+                      />
+                    </div>
                     <label className="flex items-center gap-3 text-sm text-slate-300">
                       <input type="checkbox" name="autoUpdate" defaultChecked className="h-4 w-4 accent-brand-500" />
                       Auto-update on new messages

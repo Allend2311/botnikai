@@ -10,7 +10,8 @@ import {
   textChannels,
 } from "@/lib/guild";
 import { prisma } from "@/lib/prisma";
-import { Badge, Card, EmptyState, Field, Input, Select, Textarea, Toggle } from "@/components/ui";
+import { Badge, Card, EmptyState, Field, Input, Textarea, Toggle } from "@/components/ui";
+import { StyledSelect as Select } from "@/components/styled-select";
 import { CheckboxGrid } from "@/components/selects";
 import { SubmitButton } from "@/components/submit-button";
 import { PageHeader, StatusPill } from "@/components/page-header";

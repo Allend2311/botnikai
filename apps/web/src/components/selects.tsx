@@ -1,4 +1,5 @@
-import { Field, Select } from "./ui";
+import { StyledSelect as Select } from "./styled-select";
+import { Field } from "./ui";
 
 export function ChannelSelect({
   name,

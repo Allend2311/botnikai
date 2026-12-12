@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { BROADCAST_MESSAGE_MAX, BROADCAST_TITLE_MAX } from "@guardbot/shared";
 import { Badge, Card, Field, Input, Textarea } from "@/components/ui";
+import { StyledSelect as Select } from "@/components/styled-select";
 import type { BroadcastTarget } from "@/lib/broadcast";
 
 type SendState = "idle" | "sending" | "sent" | "failed";
@@ -242,20 +243,22 @@ export function BroadcastConsole({ targets }: { targets: BroadcastTarget[] }) {
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <Field label="Server" htmlFor="broadcast-preview-server" className="min-w-0 flex-1">
-                <select
+                <Select
                   id="broadcast-preview-server"
+                  name="broadcast-preview-server"
                   value={previewGuildId}
-                  onChange={(event) => setPreviewGuildId(event.target.value)}
+                  onValueChange={setPreviewGuildId}
                   disabled={busy || deliverable.length === 0}
-                  className="w-full rounded-xl border border-white/[0.09] bg-white/[0.028] px-3.5 py-3 text-base text-slate-100 outline-none transition duration-200 hover:border-white/15 focus:border-brand-400/70 focus:bg-white/[0.045] focus:ring-4 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:opacity-50 sm:py-2.5 sm:text-sm"
-                >
-                  {deliverable.length === 0 && <option value="">No server available</option>}
-                  {deliverable.map((target) => (
-                    <option key={target.guildId} value={target.guildId}>
-                      {target.guildName} — #{target.channelName}
-                    </option>
-                  ))}
-                </select>
+                  options={
+                    deliverable.length === 0
+                      ? [{ value: "", label: "No server available", disabled: true }]
+                      : deliverable.map((target) => ({
+                          value: target.guildId,
+                          label: `${target.guildName} — #${target.channelName}`,
+                        }))
+                  }
+                  placeholder="No server available"
+                />
               </Field>
 
               <button
