@@ -35,11 +35,6 @@ const ITEMS = [
     icon: <path d="M4 6h16v12H4zM4 8l8 5 8-5" />,
   },
   {
-    key: "notifications",
-    label: "Notifications",
-    icon: <path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 4v4l3 2" />,
-  },
-  {
     key: "settings",
     label: "Settings",
     icon: (

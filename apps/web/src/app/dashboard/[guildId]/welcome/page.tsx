@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TEMPLATE_TOKENS } from "@guardbot/shared";
 import { addReactionRole, removeReactionRole, saveWelcome } from "@/app/actions";
@@ -226,17 +225,6 @@ export default async function WelcomePage({
           </div>
         </form>
       </Card>
-
-      <p className="text-xs text-slate-600">
-        Looking for the live and post notifications? They live on the{" "}
-        <Link
-          href={`/dashboard/${guildId}/notifications`}
-          className="text-brand-300 hover:text-brand-200"
-        >
-          notifications page
-        </Link>
-        .
-      </p>
     </div>
   );
 }
